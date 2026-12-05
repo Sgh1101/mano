@@ -1,0 +1,25 @@
+# Node / Wrangler
+node_modules/
+.wrangler/
+.dev.vars
+server/dist/
+
+# Android / Gradle
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+*.keystore
+*.jks
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.swp
+
+# Local verification tooling caches
+tools/.cache/

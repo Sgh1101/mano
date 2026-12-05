@@ -1,0 +1,489 @@
+// Sonbal owner console. Plain DOM code: every piece of text that came from the phone
+// (app names, button labels) is untrusted and only ever set through textContent.
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  let state = null;
+  let screenSize = null; // {w, h} of the last screenshot
+  let liveTimer = null;
+  let pairTimer = null;
+  let busy = false;
+
+  // ------------------------------------------------------------ helpers
+
+  async function api(path, body) {
+    const opts = { credentials: "same-origin", headers: {} };
+    if (body !== undefined) {
+      opts.method = "POST";
+      opts.headers["Content-Type"] = "application/json";
+      opts.headers["X-Sonbal"] = "1";
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch("/owner/api/" + path, opts);
+    if (res.status === 401) {
+      location.href = "/login";
+      throw new Error("login required");
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok && !data.error) data.error = "HTTP " + res.status;
+    return data;
+  }
+
+  function el(tag, attrs, ...children) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") e.className = v;
+      else if (k === "text") e.textContent = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of children) {
+      if (c === null || c === undefined || c === false) continue;
+      e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return e;
+  }
+
+  function toast(msg) {
+    const t = el("div", { class: "toast", text: msg });
+    document.body.append(t);
+    setTimeout(() => t.remove(), 2600);
+  }
+
+  function ago(ts) {
+    if (!ts) return "없음";
+    const s = Math.round((Date.now() - ts) / 1000);
+    if (s < 10) return "방금";
+    if (s < 60) return s + "초 전";
+    if (s < 3600) return Math.round(s / 60) + "분 전";
+    if (s < 86400) return Math.round(s / 3600) + "시간 전";
+    return Math.round(s / 86400) + "일 전";
+  }
+
+  function left(ts) {
+    const s = Math.max(0, Math.round((ts - Date.now()) / 1000));
+    const m = Math.floor(s / 60);
+    return m + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  const CATEGORY = {
+    payment: "💳 결제",
+    identity: "🪪 본인인증",
+    sensitive_app: "🏦 금융·인증 앱",
+    destructive: "⚠️ 탈퇴·해지",
+    custom: "📌 내 규칙",
+    question: "💬 AI 질문",
+  };
+  const STATUS = {
+    pending: ["대기 중", "warn"],
+    approved: ["승인됨 · 실행 중", "ok"],
+    done: ["승인 · 완료", "ok"],
+    denied: ["거절함", "bad"],
+    failed: ["실패", "bad"],
+    expired: ["시간 초과", ""],
+    answered: ["답변함", "ok"],
+  };
+
+  // ------------------------------------------------------------ rendering
+
+  function renderStatus() {
+    const s = state;
+    const grid = $("statusGrid");
+    grid.replaceChildren();
+    const top = $("topStatus");
+    const dev = s.device;
+    let pillText, pillClass;
+    if (!dev) [pillText, pillClass] = ["폰 미연결", "bad"];
+    else if (!dev.online) [pillText, pillClass] = ["폰 오프라인", "bad"];
+    else if (s.paused.owner || s.paused.phone) [pillText, pillClass] = ["일시정지", "warn"];
+    else [pillText, pillClass] = ["연결됨", "ok"];
+    top.className = "pill " + pillClass;
+    top.replaceChildren(el("span", { class: "dot" }), pillText);
+
+    const stat = (label, value) => grid.append(el("div", { class: "stat" }, el("b", { text: label }), value));
+    if (!dev) {
+      stat("폰", "아직 연결된 공기계가 없어요");
+    } else {
+      const info = dev.info || {};
+      stat("기기", [info.manufacturer, info.model].filter(Boolean).join(" ") || "알 수 없음");
+      stat("연결", dev.online ? "온라인" : "오프라인 · " + ago(dev.lastSeen));
+      const ph = s.phone || {};
+      if (ph.app) stat("지금 화면", ph.app.label || ph.app.pkg || "-");
+      if (typeof ph.battery === "number") stat("배터리", ph.battery + "%" + (ph.charging ? " ⚡충전 중" : ""));
+      if (info.android) stat("안드로이드", info.android + (info.app ? " · 앱 " + info.app : ""));
+    }
+    $("pauseToggle").checked = !!s.paused.owner;
+    const note = $("pauseNote");
+    if (s.paused.phone) {
+      note.textContent = "공기계에서 직접 일시정지했어요. 공기계의 손발 알림에서 '재개'를 누르면 풀려요.";
+      note.classList.remove("hidden");
+    } else note.classList.add("hidden");
+
+    $("onboarding").classList.toggle("hidden", !!dev && s.push.subscriptions.length > 0);
+  }
+
+  function renderRequests() {
+    const box = $("requests");
+    box.replaceChildren();
+    const reqs = state.requests || [];
+    if (!reqs.length) {
+      box.append(el("p", { class: "muted", text: "아직 요청이 없어요. AI가 결제·본인인증 직전에 멈추면 여기에 떠요." }));
+      return;
+    }
+    for (const r of reqs.slice(0, 12)) box.append(renderRequest(r));
+    const hash = location.hash;
+    if (hash.startsWith("#req-")) {
+      const target = document.getElementById(hash.slice(1));
+      if (target && !target.dataset.scrolled) {
+        target.dataset.scrolled = "1";
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+  }
+
+  function renderRequest(r) {
+    const pending = r.status === "pending";
+    const [statusText, statusClass] = STATUS[r.status] || [r.status, ""];
+    const card = el("div", { class: "req" + (pending ? "" : " done"), id: "req-" + r.id });
+    card.append(
+      el(
+        "div",
+        { class: "row" },
+        el("span", { class: "pill", text: CATEGORY[r.kind === "question" ? "question" : r.category] || r.category || "요청" }),
+        el("span", { class: "pill " + statusClass, text: statusText }),
+        el("span", { class: "muted grow", text: ago(r.created) + (pending ? " · 남은 시간 " + left(r.expires) : "") }),
+      ),
+    );
+    card.append(el("h3", { text: r.title }));
+    if (r.app) card.append(el("p", { class: "muted", text: "앱: " + r.app }));
+    if (r.detail && r.detail !== r.title) card.append(el("p", { text: r.detail }));
+    if (r.hasShot) {
+      card.append(el("img", { class: "shot", src: "/owner/api/requests/" + r.id + "/shot", alt: "요청 당시 화면", loading: "lazy" }));
+      if (pending) card.append(el("p", { class: "muted", text: "빨간 상자가 AI가 누르려는 곳이에요." }));
+    }
+    if (r.answer) card.append(el("p", {}, el("b", { text: "내 답: " }), r.answer));
+    if (r.result) card.append(el("p", { class: "muted", text: "결과: " + r.result }));
+
+    if (pending && r.kind === "action") {
+      card.append(
+        el(
+          "div",
+          { class: "actions" },
+          el("button", { class: "ok", text: "✅ 승인", onclick: () => decide(r.id, "approve") }),
+          el("button", { class: "bad", text: "✋ 거절", onclick: () => decide(r.id, "deny") }),
+          el("button", {
+            text: "🖐 직접 할게요",
+            onclick: () => {
+              decide(r.id, "deny", "", true);
+              $("liveCard").scrollIntoView({ behavior: "smooth" });
+              refreshScreen();
+            },
+          }),
+        ),
+      );
+    } else if (pending && r.kind === "question") {
+      const input = el("input", { type: "text", placeholder: "답변 입력 (예: 인증번호)", autocomplete: "off" });
+      const opts = el("div", { class: "actions" });
+      for (const o of r.options || []) opts.append(el("button", { text: o, onclick: () => decide(r.id, "answer", o) }));
+      card.append(
+        opts,
+        el(
+          "div",
+          { class: "row mt" },
+          input,
+          el("button", { class: "primary", text: "보내기", onclick: () => decide(r.id, "answer", input.value) }),
+          el("button", { class: "bad", text: "무시", onclick: () => decide(r.id, "deny") }),
+        ),
+      );
+    }
+    return card;
+  }
+
+  function renderPairing() {
+    const s = state;
+    const info = $("pairedInfo");
+    info.replaceChildren();
+    if (s.device) {
+      const d = s.device.info || {};
+      info.append(
+        el(
+          "p",
+          {},
+          el("span", { class: "pill " + (s.device.online ? "ok" : "bad"), text: s.device.online ? "연결됨" : "오프라인" }),
+          " ",
+          [d.manufacturer, d.model].filter(Boolean).join(" ") || "공기계",
+          " · 연결한 날 " + new Date(s.device.pairedAt).toLocaleDateString("ko-KR"),
+        ),
+      );
+      $("btnPair").textContent = "다른 폰으로 바꾸기 (QR)";
+    } else {
+      $("btnPair").textContent = "연결 QR 만들기";
+    }
+    $("btnUnpair").classList.toggle("hidden", !s.device);
+  }
+
+  function renderAgent() {
+    const a = state.agent;
+    $("mcpUrl").value = a.mcpUrl;
+    $("cliHint").textContent = "claude mcp add --transport http sonbal " + a.mcpUrl;
+    $("restBase").textContent = a.restBase + "/<tool>";
+    $("openapiLink").href = a.openapi;
+  }
+
+  function renderPush() {
+    const n = state.push.subscriptions.length;
+    $("pushInfo").textContent = n ? "알림 받는 기기 " + n + "대" : "아직 알림 받는 기기가 없어요.";
+    if (document.activeElement !== $("ntfyTopic")) $("ntfyTopic").value = state.ntfy.topic || "";
+  }
+
+  function renderLog() {
+    const box = $("log");
+    box.replaceChildren();
+    for (const l of state.logs || []) {
+      const t = new Date(l.ts);
+      box.append(
+        el(
+          "div",
+          {},
+          el("span", { class: "t", text: t.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) }),
+          el("span", { class: "who " + l.origin, text: l.origin === "agent" ? "AI" : "나" }),
+          el("span", { class: l.ok ? "" : "err", text: l.summary }),
+        ),
+      );
+    }
+    if (!box.childElementCount) box.append(el("p", { class: "muted", text: "기록이 없어요." }));
+  }
+
+  async function refresh() {
+    try {
+      state = await api("state");
+      renderStatus();
+      renderRequests();
+      renderPairing();
+      renderAgent();
+      renderPush();
+      renderLog();
+      $("version").textContent = "server v" + state.version;
+    } catch (e) {
+      console.warn(e);
+    }
+  }
+
+  // ------------------------------------------------------------ actions
+
+  async function decide(id, decision, answer, quiet) {
+    const body = decision === "answer" ? { decision: "answer", answer: answer || "" } : { decision };
+    if (decision === "answer" && !String(answer || "").trim()) return toast("답변을 입력해 주세요");
+    const r = await api("requests/" + id, body);
+    if (r.error) toast("처리 못 했어요: " + r.error);
+    else if (!quiet) toast(decision === "approve" ? "승인했어요 — 공기계가 진행해요" : decision === "deny" ? "거절했어요" : "답변을 보냈어요");
+    refresh();
+  }
+
+  async function control(action, args) {
+    if (busy) return null;
+    busy = true;
+    try {
+      const r = await api("control", { action, args: args || {} });
+      if (!r.ok) toast(r.error || r.code || "실패했어요");
+      return r;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function refreshScreen() {
+    const r = await control("screen", { screenshot: true });
+    if (!r || !r.ok) return;
+    const d = r.data || {};
+    screenSize = { w: d.w, h: d.h };
+    const img = $("screen");
+    if (d.shot) img.src = "data:image/jpeg;base64," + d.shot;
+    else img.removeAttribute("src");
+    const app = d.app ? d.app.label || d.app.pkg : "";
+    $("screenInfo").textContent = (app ? app + " · " : "") + (d.shotErr ? "스크린샷 불가: " + d.shotErr : new Date().toLocaleTimeString("ko-KR"));
+  }
+
+  function afterAction() {
+    setTimeout(refreshScreen, 700);
+  }
+
+  $("screen").addEventListener("click", async (ev) => {
+    if (!screenSize) return;
+    const img = ev.currentTarget;
+    const rect = img.getBoundingClientRect();
+    const border = 6;
+    const x = ((ev.clientX - rect.left - border) / (rect.width - border * 2)) * screenSize.w;
+    const y = ((ev.clientY - rect.top - border) / (rect.height - border * 2)) * screenSize.h;
+    const mark = el("span", { class: "tapmark" });
+    mark.style.left = ev.clientX - rect.left + "px";
+    mark.style.top = ev.clientY - rect.top + "px";
+    $("screenWrap").append(mark);
+    setTimeout(() => mark.remove(), 900);
+    await control("tap", { x: Math.round(x), y: Math.round(y) });
+    afterAction();
+  });
+
+  $("btnRefresh").addEventListener("click", refreshScreen);
+  document.querySelectorAll("[data-key]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await control("key", { key: b.dataset.key });
+      afterAction();
+    }),
+  );
+  document.querySelectorAll("[data-scroll]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await control("scroll", { direction: b.dataset.scroll });
+      afterAction();
+    }),
+  );
+  $("btnType").addEventListener("click", async () => {
+    const t = $("typeText");
+    if (!t.value) return toast("입력할 글자를 써 주세요");
+    const r = await control("type", { text: t.value });
+    if (r && r.ok) t.value = "";
+    afterAction();
+  });
+  $("liveAuto").addEventListener("change", (e) => {
+    clearInterval(liveTimer);
+    if (e.target.checked) {
+      refreshScreen();
+      liveTimer = setInterval(() => {
+        if (!document.hidden) refreshScreen();
+      }, 2500);
+    }
+  });
+
+  $("pauseToggle").addEventListener("change", async (e) => {
+    await api("pause", { paused: e.target.checked });
+    toast(e.target.checked ? "AI 조작을 멈췄어요" : "AI 조작을 다시 허용했어요");
+    refresh();
+  });
+
+  $("btnPair").addEventListener("click", async () => {
+    if (state && state.device && !confirm("새 폰을 연결하면 지금 연결된 공기계는 끊겨요. 계속할까요?")) return;
+    const r = await api("pair", {});
+    if (r.error) return toast("QR을 만들지 못했어요");
+    $("pairUrl").value = r.url;
+    $("pairQr").src = "/owner/api/qr?text=" + encodeURIComponent(r.url);
+    $("pairBox").classList.remove("hidden");
+    clearInterval(pairTimer);
+    const tick = () => {
+      const remain = r.expires - Date.now();
+      $("pairTimer").textContent = remain > 0 ? "남은 시간 " + left(r.expires) + " · 공기계 카메라로 찍으세요" : "만료됐어요. 다시 만들어 주세요.";
+      if (remain <= 0) clearInterval(pairTimer);
+    };
+    tick();
+    pairTimer = setInterval(tick, 1000);
+  });
+
+  $("btnUnpair").addEventListener("click", async () => {
+    if (!confirm("공기계 연결을 해제할까요? 다시 쓰려면 QR로 다시 연결해야 해요.")) return;
+    await api("unpair", {});
+    toast("연결을 해제했어요");
+    refresh();
+  });
+
+  $("btnRotate").addEventListener("click", async () => {
+    if (!confirm("새 주소를 만들면 지금 AI에 등록한 주소는 더 이상 작동하지 않아요. 계속할까요?")) return;
+    await api("agent-token", {});
+    toast("새 주소를 만들었어요. AI 커넥터 주소를 바꿔 주세요.");
+    refresh();
+  });
+
+  document.querySelectorAll("[data-copy]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const input = $(b.dataset.copy);
+      try {
+        await navigator.clipboard.writeText(input.value);
+      } catch (e) {
+        input.select();
+        document.execCommand("copy");
+      }
+      toast("복사했어요");
+    }),
+  );
+
+  $("btnLoginQr").addEventListener("click", async () => {
+    const r = await api("login-link", {});
+    if (r.error) return toast("만들지 못했어요");
+    $("loginQr").src = "/owner/api/qr?text=" + encodeURIComponent(r.url);
+    $("loginBox").classList.remove("hidden");
+  });
+
+  $("btnNtfyGen").addEventListener("click", () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(12));
+    $("ntfyTopic").value = "sonbal_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  });
+  $("btnNtfySave").addEventListener("click", async () => {
+    const r = await api("ntfy", { topic: $("ntfyTopic").value.trim() });
+    toast(r.error ? "토픽은 영문·숫자 12~64자로 해 주세요" : r.topic ? "저장했어요" : "ntfy 알림을 껐어요");
+    refresh();
+  });
+
+  // ------------------------------------------------------------ web push
+
+  function b64ToBytes(b64) {
+    const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  }
+
+  const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (isIos && !standalone) $("iosHint").classList.remove("hidden");
+
+  $("btnPush").addEventListener("click", async () => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      toast(isIos ? "홈 화면에 추가한 뒤 그 아이콘으로 열어 주세요" : "이 브라우저는 알림을 지원하지 않아요");
+      return;
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") return toast("알림 권한이 꺼져 있어요");
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      const { publicKey } = await api("push/key");
+      let sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        const current = new Uint8Array(sub.options.applicationServerKey || []);
+        const wanted = b64ToBytes(publicKey);
+        if (current.length && current.join() !== wanted.join()) {
+          await sub.unsubscribe();
+          sub = null;
+        }
+      }
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
+      const r = await api("push/subscribe", { subscription: sub.toJSON() });
+      toast(r.error ? "등록 실패: " + r.error : "이 기기로 알림이 와요 ✅");
+      refresh();
+    } catch (e) {
+      toast("알림 등록 실패: " + e.message);
+    }
+  });
+  $("btnPushTest").addEventListener("click", async () => {
+    await api("push/test", {});
+    toast("테스트 알림을 보냈어요");
+  });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", (ev) => {
+      if (ev.data && ev.data.type === "open") {
+        const u = new URL(ev.data.url);
+        location.hash = u.hash;
+        refresh();
+      }
+    });
+  }
+
+  window.addEventListener("hashchange", refresh);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refresh();
+  });
+  refresh();
+  setInterval(() => {
+    if (!document.hidden) refresh();
+  }, 4000);
+})();
