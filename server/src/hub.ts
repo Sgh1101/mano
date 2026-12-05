@@ -25,6 +25,7 @@ import {
   type VapidKeys,
 } from "./webpush";
 import * as u from "./util";
+import { agentGuide } from "./guide";
 
 type Origin = "agent" | "owner";
 type Json = Record<string, unknown>;
@@ -88,6 +89,8 @@ const CATEGORY_KO: Record<string, string> = {
 
 export class Hub extends DurableObject<Env> {
   private sql: SqlStorage;
+  /** Screenshots handed to REST callers as links (newest last, kept in memory only). */
+  private recentShots = new Map<string, Uint8Array>();
   private pending = new Map<string, (r: PhoneResult) => void>();
   private waiters = new Map<string, Set<() => void>>();
 
@@ -150,7 +153,7 @@ export class Hub extends DurableObject<Env> {
       if (p === "/logout") return await this.logout(req);
       if (p.startsWith("/login/link/")) return await this.loginLink(req, p.slice("/login/link/".length));
       if (p === "/mcp" || p.startsWith("/mcp/")) return await this.mcp(req, p);
-      if (p === "/api/v1/tools" || p.startsWith("/api/v1/tools/")) return await this.rest(req, p);
+      if (p.startsWith("/api/v1/")) return await this.rest(req, p);
       if (p === "/openapi.json") return this.openapi(url);
       if (p.startsWith("/owner/api/")) return await this.ownerApi(req, url);
       return new Response("Not found", { status: 404 });
@@ -878,8 +881,42 @@ export class Hub extends DurableObject<Env> {
         : {};
     if (origin && !cors["Access-Control-Allow-Origin"]) return u.json({ error: "origin_not_allowed" }, { status: 403 });
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    const reqUrl = new URL(req.url);
+    // The manual holds no secrets, so agents can read it before they have the token.
+    if (p === "/api/v1/guide") {
+      return new Response(agentGuide(reqUrl.origin), {
+        headers: { ...cors, "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    }
     if (!(await this.agentAuthorized(req, null))) {
       return u.json({ error: "unauthorized" }, { status: 401, headers: { ...cors, "WWW-Authenticate": 'Bearer realm="sonbal"' } });
+    }
+    if (p === "/api/v1/health") {
+      const dev = this.kvGet<DeviceRecord>("device");
+      const st = this.kvGet<PhoneState>("phoneState");
+      return u.json(
+        {
+          ok: true,
+          name: "mano",
+          version: u.SERVER_VERSION,
+          phone: {
+            paired: !!dev,
+            online: !!this.deviceWs(),
+            last_seen: dev?.lastSeen ? this.ago(dev.lastSeen) : "never",
+            app: st?.app?.label ?? st?.app?.pkg ?? null,
+            battery: st?.battery ?? null,
+          },
+          paused: this.ownerPaused() || (st?.paused ?? false),
+          guide: `${reqUrl.origin}/api/v1/guide`,
+        },
+        { headers: cors },
+      );
+    }
+    if (p.startsWith("/api/v1/screenshots/")) {
+      const id = p.slice("/api/v1/screenshots/".length).replace(/\.jpg$/, "");
+      const jpeg = this.recentShots.get(id);
+      if (!jpeg) return u.json({ error: "screenshot_expired" }, { status: 404, headers: cors });
+      return new Response(jpeg, { headers: { ...cors, "Content-Type": "image/jpeg", "Cache-Control": "no-store" } });
     }
     if (p === "/api/v1/tools") {
       return u.json(
@@ -887,6 +924,7 @@ export class Hub extends DurableObject<Env> {
         { headers: cors },
       );
     }
+    if (!p.startsWith("/api/v1/tools/")) return u.json({ error: "not_found" }, { status: 404, headers: cors });
     const name = decodeURIComponent(p.slice("/api/v1/tools/".length));
     if (!TOOLS.some((t) => t.name === name)) return u.json({ error: "unknown_tool" }, { status: 404, headers: cors });
     if (req.method !== "POST") return u.json({ error: "use_post" }, { status: 405, headers: cors });
@@ -897,7 +935,17 @@ export class Hub extends DurableObject<Env> {
       .filter((c) => c.type === "text")
       .map((c) => c.text)
       .join("\n");
-    return u.json({ ok: !out.isError, text: textOut, data: out.raw ?? null }, { headers: cors });
+    let data = (out.raw ?? null) as Json | null;
+    // A screenshot inline is ~100 KB of base64, too much for chat-style agents: hand out a short-lived link
+    // instead, unless the caller asks for the bytes with ?inline_image=1.
+    const image = data && typeof data === "object" ? (data.image as { mimeType: string; data: string } | undefined) : undefined;
+    if (image?.data && reqUrl.searchParams.get("inline_image") !== "1") {
+      const id = u.randomToken(12);
+      this.recentShots.set(id, u.base64ToBytes(image.data));
+      while (this.recentShots.size > 8) this.recentShots.delete(this.recentShots.keys().next().value as string);
+      data = { ...data, image: { mimeType: image.mimeType, url: `${reqUrl.origin}/api/v1/screenshots/${id}.jpg` } };
+    }
+    return u.json({ ok: !out.isError, text: textOut, data }, { headers: cors });
   }
 
   private openapi(url: URL): Response {

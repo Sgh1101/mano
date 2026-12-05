@@ -102,7 +102,8 @@ npx wrangler deploy
 
 - **Claude** (웹·데스크톱·모바일): 설정 → 커넥터 → *커스텀 커넥터 추가* → 주소 붙여넣기
 - **ChatGPT**: 설정 → 앱 및 커넥터 → 고급 → *개발자 모드* → 커넥터 만들기 → 주소, 인증 없음
-- **Claude Code**: `claude mcp add --transport http sonbal <주소>`
+- **Claude Code**: `claude mcp add --transport http mano <주소>`
+- **피클처럼 커넥터 메뉴가 없는 비서**: 관리 페이지 → **피클 연결** → 안내문을 채팅에 붙여넣고, 물어보면 토큰을 붙여넣기
 - **MCP를 아직 지원하지 않는 비서**: REST API — `POST /api/v1/tools/<도구이름>` (설명: `/openapi.json`)
 
 자세한 방법과 예시 프롬프트는 [docs/CONNECT-AI.md](docs/CONNECT-AI.md).

@@ -537,6 +537,37 @@ test("REST API + OpenAPI", async () => {
   const sj = await r.json();
   assert.equal(sj.data.image.mimeType, "image/jpeg");
   assert.equal(sj.data.screen.els.length, 5);
+  // Screenshots come as a short-lived link (chat agents can't take 100 KB of base64), bytes on request.
+  assert.equal(sj.data.image.data, undefined);
+  assert.match(sj.data.image.url, /\/api\/v1\/screenshots\/[A-Za-z0-9_-]+\.jpg$/);
+  r = await fetch(sj.data.image.url);
+  assert.equal(r.status, 401, "screenshot links need the token too");
+  r = await fetch(sj.data.image.url, { headers: { Authorization: `Bearer ${agentToken}` } });
+  assert.equal(r.headers.get("content-type"), "image/jpeg");
+  assert.equal(Buffer.from(await r.arrayBuffer()).toString("base64"), TINY_JPEG);
+  r = await fetch(`${BASE}/api/v1/tools/phone_screen?inline_image=1`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${agentToken}`, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  assert.equal((await r.json()).data.image.data, TINY_JPEG);
+
+  // Agents that are set up by pasting a guide into their chat (e.g. Pickle).
+  r = await fetch(`${BASE}/api/v1/guide`);
+  assert.equal(r.status, 200, "the guide is readable before the agent has the token");
+  const guide = await r.text();
+  assert.match(guide, /Authorization: Bearer <MANO_TOKEN>/);
+  assert.match(guide, /APPROVAL REQUIRED/);
+  assert.ok(!guide.includes(agentToken), "the guide never contains the token");
+  r = await fetch(`${BASE}/api/v1/health`);
+  assert.equal(r.status, 401);
+  r = await fetch(`${BASE}/api/v1/health`, { headers: { Authorization: `Bearer ${agentToken}` } });
+  const h = await r.json();
+  assert.equal(h.ok, true);
+  assert.equal(h.phone.online, true);
+  assert.equal(h.phone.app, "쿠팡");
+  r = await fetch(`${BASE}/api/v1/nope`, { headers: { Authorization: `Bearer ${agentToken}` } });
+  assert.equal(r.status, 404);
   r = await fetch(`${BASE}/openapi.json`);
   const spec = await r.json();
   assert.equal(spec.openapi, "3.1.0");
