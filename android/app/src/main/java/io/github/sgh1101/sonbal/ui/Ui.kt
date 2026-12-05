@@ -30,47 +30,36 @@ internal object Palette {
 
     @Suppress("UNUSED_PARAMETER")
     fun apply(context: Context) {
-        // Always dark, with Apple's dark system colours (matches the web console).
-        dark = true
+        // Light appearance, iOS 26 system colours (Apple HIG › Color), matching the web console.
+        dark = false
         fun c(hex: String) = Color.parseColor(hex)
-        bg = c("#000000")
-        card = c("#1C1C1E")
-        sunken = c("#2C2C2E")
-        ink = c("#F5F5F7")
-        muted = c("#8E8E93")
-        line = c("#2C2C2E")
-        lineStrong = c("#3A3A3C")
-        primary = c("#0091FF")
+        bg = c("#F2F3F7")
+        card = c("#FFFFFF")
+        sunken = c("#EEEEF2")
+        ink = c("#000000")
+        muted = c("#8A8A8E")
+        line = c("#E3E3E8")
+        lineStrong = c("#D1D1D6")
+        primary = c("#0088FF")
         onPrimary = c("#FFFFFF")
-        accent = c("#0091FF")
-        green = c("#30D158")
-        amber = c("#FF9230")
-        red = c("#FF4245")
+        accent = c("#0088FF")
+        green = c("#34C759")
+        amber = c("#FF8D28")
+        red = c("#FF383C")
         blue = accent
-        gray = c("#636366")
+        gray = c("#AEAEB2")
     }
 
-    /**
-     * The page background, like a wallpaper: indigo, blue and purple light (iOS 26 system colours) under a
-     * dimming layer, so the translucent cards on top stay legible (Apple HIG › Materials).
-     */
+    /** Almost-white background with one soft blue tint at the top. */
     fun backdrop(): android.graphics.drawable.Drawable {
-        fun glow(color: String, cx: Float, cy: Float, radius: Float) = GradientDrawable().apply {
+        val base = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#F7F8FB"), Color.parseColor("#EEF0F5")))
+        val tint = GradientDrawable().apply {
             gradientType = GradientDrawable.RADIAL_GRADIENT
-            setGradientCenter(cx, cy)
-            gradientRadius = radius
-            colors = intArrayOf(Color.parseColor(color), Color.TRANSPARENT)
+            setGradientCenter(0.5f, 0f)
+            gradientRadius = 1100f
+            colors = intArrayOf(Color.parseColor("#1A0088FF"), Color.TRANSPARENT)
         }
-        return android.graphics.drawable.LayerDrawable(
-            arrayOf(
-                GradientDrawable().apply { setColor(Color.parseColor("#0B0D1F")) },
-                glow("#B36D7CFF", 0.15f, 0.08f, 1100f),
-                glow("#99FF375F", 0.95f, 0.02f, 800f),
-                glow("#990091FF", 0.75f, 0.45f, 1200f),
-                glow("#80DB34F2", 0.10f, 0.75f, 1100f),
-                GradientDrawable().apply { setColor(Color.parseColor("#59000000")) }, // 35% dimming
-            ),
-        )
+        return android.graphics.drawable.LayerDrawable(arrayOf(base, tint))
     }
 
     /** The colour at low opacity: badge and status-orb backgrounds. */
@@ -101,7 +90,7 @@ internal fun Context.row(): LinearLayout = LinearLayout(this).apply {
 
 internal fun Context.card(): LinearLayout = column(18).apply {
     // Translucent "material" card with a hairline rim light.
-    background = rounded(Palette.soft(Palette.card, 150), 22, Color.parseColor("#29FFFFFF"))
+    background = rounded(Palette.soft(Palette.card, 200), 22, Color.parseColor("#0F000000"))
     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         bottomMargin = dp(14)
     }
@@ -145,7 +134,7 @@ internal fun Context.button(label: String, primary: Boolean = false, onClick: (V
         setTextColor(if (primary) Palette.onPrimary else Palette.ink)
         background = RippleDrawable(
             ColorStateList.valueOf(Palette.soft(if (primary) Palette.onPrimary else Palette.ink, 40)),
-            rounded(if (primary) fill else Color.parseColor("#1FFFFFFF"), 99),
+            rounded(if (primary) fill else Color.parseColor("#1F767680"), 99),
             null,
         )
         setOnClickListener(onClick)
@@ -171,7 +160,7 @@ internal fun Context.switchRow(label: String, sub: String?, checked: Boolean, on
     }
     val sw = Switch(this).apply {
         isChecked = checked
-        val (thumb, track) = tints(Color.WHITE, Color.WHITE, Color.parseColor("#52787880"))
+        val (thumb, track) = tints(Color.WHITE, Color.WHITE, Color.parseColor("#29787880"))
         thumbTintList = thumb
         trackTintList = track
         setOnCheckedChangeListener { _, v -> onChange(v) }
@@ -186,7 +175,7 @@ internal fun Context.input(hint: String, multiLine: Boolean = false): EditText =
     textSize = 14f
     setTextColor(Palette.ink)
     setHintTextColor(Palette.gray)
-    background = rounded(Color.parseColor("#33767680"), 12)
+    background = rounded(Color.parseColor("#1F767680"), 12)
     setPadding(dp(14), dp(12), dp(14), dp(12))
     inputType = if (multiLine) {
         InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
