@@ -121,7 +121,7 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun styleSystemBars() {
-        window.statusBarColor = Palette.bg
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = Palette.bg
         var flags = window.decorView.systemUiVisibility
         flags = if (Palette.dark) flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() else flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
@@ -133,7 +133,6 @@ class MainActivity : Activity() {
 
     private fun buildScreen(): View {
         val content = column(16).apply {
-            setBackgroundColor(Palette.bg)
             setPadding(dp(16), dp(20), dp(16), dp(16))
         }
 
@@ -240,7 +239,7 @@ class MainActivity : Activity() {
         })
 
         return ScrollView(this).apply {
-            setBackgroundColor(Palette.bg)
+            background = Palette.backdrop()
             fitsSystemWindows = true
             isFillViewport = true
             addView(content)

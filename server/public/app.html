@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f4f1" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0b0d14" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="손발">
   <title>손발 관리</title>
@@ -36,7 +36,7 @@
     <!-- First-run guide -->
     <section id="onboarding" class="card onboarding hidden">
       <div class="card-head">
-        <span class="icon-badge"><svg><use href="#i-spark"/></svg></span>
+        <span class="icon-badge rainbow"><svg><use href="#i-spark"/></svg></span>
         <div class="titles"><span class="eyebrow">시작하기 · 3~5분</span><h2>처음 한 번만 세팅해요</h2></div>
       </div>
       <ol class="steps">
@@ -66,7 +66,7 @@
     <!-- Requests -->
     <section class="card" id="requestsCard">
       <div class="card-head">
-        <span class="icon-badge warn"><svg><use href="#i-shield"/></svg></span>
+        <span class="icon-badge orange"><svg><use href="#i-shield"/></svg></span>
         <div class="titles"><h2>승인 요청 · AI 질문</h2><p>결제·본인인증 직전에 AI가 멈추고 여기서 물어봐요</p></div>
       </div>
       <div id="requests"></div>
@@ -75,7 +75,7 @@
     <!-- Live control -->
     <section class="card" id="liveCard">
       <div class="card-head">
-        <span class="icon-badge"><svg><use href="#i-phone"/></svg></span>
+        <span class="icon-badge blue"><svg><use href="#i-phone"/></svg></span>
         <div class="titles"><h2>실시간 화면</h2><p>화면을 누르면 공기계의 그 자리를 탭해요</p></div>
         <label class="switch calm"><input type="checkbox" id="liveAuto">자동</label>
       </div>
@@ -104,7 +104,7 @@
     <!-- Pairing -->
     <section class="card" id="pairCard">
       <div class="card-head">
-        <span class="icon-badge"><svg><use href="#i-qr"/></svg></span>
+        <span class="icon-badge indigo"><svg><use href="#i-qr"/></svg></span>
         <div class="titles"><h2>폰 연결</h2><p>공기계 카메라로 QR을 찍으면 설치부터 연결까지 안내해요</p></div>
       </div>
       <div id="pairedInfo"></div>
@@ -124,7 +124,7 @@
     <!-- AI connection -->
     <section class="card" id="aiCard">
       <div class="card-head">
-        <span class="icon-badge"><svg><use href="#i-spark"/></svg></span>
+        <span class="icon-badge purple"><svg><use href="#i-spark"/></svg></span>
         <div class="titles"><h2>AI 연결</h2><p>MCP 커넥터 주소 하나로 Claude·ChatGPT 등에 연결해요</p></div>
       </div>
       <div class="copy"><input id="mcpUrl" readonly><button data-copy="mcpUrl" class="primary">복사</button></div>
@@ -145,7 +145,7 @@
     <!-- Notifications -->
     <section class="card" id="notifyCard">
       <div class="card-head">
-        <span class="icon-badge"><svg><use href="#i-bell"/></svg></span>
+        <span class="icon-badge red"><svg><use href="#i-bell"/></svg></span>
         <div class="titles"><h2>승인 알림</h2><p>결제·본인인증 직전이나 AI가 질문할 때 내 폰으로 알려 줘요</p></div>
       </div>
       <p id="iosHint" class="callout info hidden">아이폰은 Safari 공유 버튼 → <b>홈 화면에 추가</b> 후, 홈 화면의 손발 아이콘으로 열어야 알림을 켤 수 있어요 (iOS 16.4+).</p>
