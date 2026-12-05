@@ -86,7 +86,7 @@ class CommandExecutor(private val service: AgentService) {
     suspend fun handle(origin: String, action: String, args: JSONObject): JSONObject {
         if (action == "status") return ok(status())
         if (origin == AGENT && settings.paused) {
-            return fail("PAUSED", "The owner paused AI control on the phone itself (Sonbal notification). Ask them to resume it.")
+            return fail("PAUSED", "The owner paused AI control on the phone itself (Mano notification). Ask them to resume it.")
         }
         val budget = if (action == "open" || action == "wait") 22_000L else 17_000L
         return try {

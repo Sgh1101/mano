@@ -102,22 +102,22 @@ class SafetyPolicy(val config: PolicyConfig = PolicyConfig()) {
     private fun selfProtection(action: Action, screen: ScreenContext): Verdict? {
         when (action) {
             is Action.OpenApp ->
-                if (action.packageName == config.ownPackage) return Verdict.Blocked("The AI may not open or change the Sonbal app.")
+                if (action.packageName == config.ownPackage) return Verdict.Blocked("The AI may not open or change the Mano app.")
             is Action.OpenUrl -> {
                 if (action.handlerPackage == config.ownPackage || schemeOf(action.url) == "sonbal") {
-                    return Verdict.Blocked("Sonbal links (pairing) can only be opened by the owner.")
+                    return Verdict.Blocked("Mano links (pairing) can only be opened by the owner.")
                 }
             }
             is Action.PressKey -> return null
             is Action.Scroll -> return null
             else -> {
                 if (screen.packageName == config.ownPackage) {
-                    return Verdict.Blocked("The AI may not operate the Sonbal app itself. Press home or open another app.")
+                    return Verdict.Blocked("The AI may not operate the Mano app itself. Press home or open another app.")
                 }
                 if (screen.packageName in Rules.SETTINGS_PACKAGES &&
                     screen.texts.any { Text.compact(it).contains(Text.compact(config.ownLabel)) }
                 ) {
-                    return Verdict.Blocked("This settings screen controls Sonbal itself; only the owner may change it.")
+                    return Verdict.Blocked("This settings screen controls Mano itself; only the owner may change it.")
                 }
             }
         }
