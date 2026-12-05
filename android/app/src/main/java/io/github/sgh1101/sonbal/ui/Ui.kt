@@ -2,6 +2,7 @@ package io.github.sgh1101.sonbal.ui
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -17,21 +18,42 @@ import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 
-/** Tiny helpers for building the app screen in code (no XML layouts, no support libraries). */
+/**
+ * Colours shared with the web console (server/public/assets/app.css), light and dark.
+ * Call [Palette.apply] before building views.
+ */
 internal object Palette {
-    val bg = Color.parseColor("#F3F4F6")
-    val card = Color.WHITE
-    val ink = Color.parseColor("#111827")
-    val muted = Color.parseColor("#6B7280")
-    val line = Color.parseColor("#E5E7EB")
-    val primary = Color.parseColor("#111827")
-    val accent = Color.parseColor("#2563EB")
-    val green = Color.parseColor("#16A34A")
-    val amber = Color.parseColor("#D97706")
-    val red = Color.parseColor("#DC2626")
-    val blue = Color.parseColor("#2563EB")
-    val gray = Color.parseColor("#9CA3AF")
+    var dark = false
+        private set
+    var bg = 0; var card = 0; var sunken = 0; var ink = 0; var muted = 0; var line = 0; var lineStrong = 0
+    var primary = 0; var onPrimary = 0; var accent = 0; var green = 0; var amber = 0; var red = 0; var blue = 0; var gray = 0
+
+    fun apply(context: Context) {
+        dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        fun c(light: String, night: String) = Color.parseColor(if (dark) night else light)
+        bg = c("#F4F4F1", "#0B0D14")
+        card = c("#FFFFFF", "#141824")
+        sunken = c("#F7F7F4", "#1A1F2D")
+        ink = c("#0F1424", "#ECEEF5")
+        muted = c("#6B7080", "#9097A8")
+        line = c("#E7E6E1", "#262B3A")
+        lineStrong = c("#D6D5CF", "#353B4D")
+        primary = c("#0F1424", "#ECEEF5")
+        onPrimary = c("#FFFFFF", "#0B0D14")
+        accent = c("#4F46E5", "#8B85FF")
+        green = c("#15803D", "#4ADE80")
+        amber = c("#B45309", "#FBBF24")
+        red = c("#B91C1C", "#F87171")
+        blue = accent
+        gray = c("#A3A6B0", "#5D6478")
+    }
+
+    /** The colour at low opacity: badge and status-orb backgrounds. */
+    fun soft(color: Int, alpha: Int = if (dark) 46 else 30): Int = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 }
+
+internal val BOLD: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
+internal val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
 internal fun Context.dp(v: Int): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
@@ -52,10 +74,11 @@ internal fun Context.row(): LinearLayout = LinearLayout(this).apply {
     gravity = Gravity.CENTER_VERTICAL
 }
 
-internal fun Context.card(): LinearLayout = column(16).apply {
-    background = rounded(Palette.card, 16, Palette.line)
+internal fun Context.card(): LinearLayout = column(18).apply {
+    background = rounded(Palette.card, 20, Palette.line)
+    elevation = if (Palette.dark) 0f else dp(1).toFloat()
     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-        bottomMargin = dp(12)
+        bottomMargin = dp(14)
     }
 }
 
@@ -64,12 +87,19 @@ internal fun Context.text(s: CharSequence, sizeSp: Float = 15f, color: Int = Pal
         text = s
         textSize = sizeSp
         setTextColor(color)
-        setLineSpacing(0f, 1.15f)
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+        setLineSpacing(0f, 1.2f)
+        if (bold) typeface = BOLD
     }
 
-internal fun Context.title(s: String): TextView = text(s, 17f, Palette.ink, bold = true).apply {
-    setPadding(0, 0, 0, dp(8))
+/** Card heading: an optional small label above a bold title. */
+internal fun Context.title(s: String, eyebrow: String? = null): View {
+    val t = text(s, 17f, Palette.ink, bold = true).apply { letterSpacing = -0.02f }
+    if (eyebrow == null) return t.apply { setPadding(0, 0, 0, dp(10)) }
+    return column().apply {
+        setPadding(0, 0, 0, dp(10))
+        addView(text(eyebrow, 12f, Palette.muted).apply { typeface = MEDIUM })
+        addView(t)
+    }
 }
 
 internal fun Context.muted(s: CharSequence): TextView = text(s, 13f, Palette.muted)
@@ -79,33 +109,46 @@ internal fun Context.button(label: String, primary: Boolean = false, onClick: (V
         text = label
         isAllCaps = false
         textSize = 14f
+        typeface = MEDIUM
         stateListAnimator = null
-        minHeight = dp(40)
-        minimumHeight = dp(40)
-        setPadding(dp(14), 0, dp(14), 0)
-        val fill = if (primary) Palette.primary else Color.WHITE
-        setTextColor(if (primary) Color.WHITE else Palette.ink)
+        minHeight = dp(44)
+        minimumHeight = dp(44)
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(dp(16), 0, dp(16), 0)
+        val fill = if (primary) Palette.primary else Palette.card
+        setTextColor(if (primary) Palette.onPrimary else Palette.ink)
         background = RippleDrawable(
-            ColorStateList.valueOf(Color.parseColor("#33000000")),
-            rounded(fill, 10, if (primary) null else Palette.line),
+            ColorStateList.valueOf(Palette.soft(if (primary) Palette.onPrimary else Palette.ink, 40)),
+            rounded(fill, 12, if (primary) null else Palette.lineStrong),
             null,
         )
         setOnClickListener(onClick)
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(8)
+            topMargin = dp(10)
             marginEnd = dp(8)
         }
     }
 
+private fun tints(on: Int, offThumb: Int, offTrack: Int): Pair<ColorStateList, ColorStateList> {
+    val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+    val thumb = ColorStateList(states, intArrayOf(on, offThumb))
+    val track = ColorStateList(states, intArrayOf(Palette.soft(on, 110), offTrack))
+    return thumb to track
+}
+
 internal fun Context.switchRow(label: String, sub: String?, checked: Boolean, onChange: (Boolean) -> Unit): LinearLayout {
-    val r = row().apply { setPadding(0, dp(6), 0, dp(6)) }
+    val r = row().apply { setPadding(0, dp(10), 0, dp(10)) }
     val texts = column().apply {
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        addView(text(label, 15f))
-        if (sub != null) addView(muted(sub))
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(12) }
+        addView(text(label, 15f).apply { typeface = MEDIUM })
+        if (sub != null) addView(muted(sub).apply { setPadding(0, dp(2), 0, 0) })
     }
     val sw = Switch(this).apply {
         isChecked = checked
+        val (thumb, track) = tints(Palette.accent, if (Palette.dark) Palette.muted else Color.WHITE, Palette.lineStrong)
+        thumbTintList = thumb
+        trackTintList = track
         setOnCheckedChangeListener { _, v -> onChange(v) }
     }
     r.addView(texts)
@@ -118,8 +161,8 @@ internal fun Context.input(hint: String, multiLine: Boolean = false): EditText =
     textSize = 14f
     setTextColor(Palette.ink)
     setHintTextColor(Palette.gray)
-    background = rounded(Color.parseColor("#F9FAFB"), 10, Palette.line)
-    setPadding(dp(12), dp(10), dp(12), dp(10))
+    background = rounded(Palette.sunken, 12, Palette.lineStrong)
+    setPadding(dp(14), dp(12), dp(14), dp(12))
     inputType = if (multiLine) {
         InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
     } else {
@@ -132,16 +175,67 @@ internal fun Context.input(hint: String, multiLine: Boolean = false): EditText =
         isSingleLine = true
     }
     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-        topMargin = dp(8)
+        topMargin = dp(10)
     }
 }
 
+/** The status orb: a solid dot inside a soft halo of the same colour. */
 internal fun Context.dot(color: Int): View = View(this).apply {
     background = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(color)
+        setStroke(dp(9), Palette.soft(color, 60))
     }
-    layoutParams = LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(10) }
+    layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(14) }
+}
+
+internal fun Context.setDotColor(v: View, color: Int) {
+    (v.background as? GradientDrawable)?.apply {
+        setColor(color)
+        setStroke(dp(9), Palette.soft(color, 60))
+    }
+}
+
+/** A small round badge with a glyph: checklist marks and numbered steps. */
+internal fun Context.badge(glyph: String, color: Int, filled: Boolean = true): TextView = TextView(this).apply {
+    text = glyph
+    textSize = 12f
+    typeface = BOLD
+    gravity = Gravity.CENTER
+    includeFontPadding = false
+    setTextColor(color)
+    background = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        if (filled) setColor(Palette.soft(color)) else setStroke(dp(2), Palette.lineStrong)
+    }
+    layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) }
+}
+
+/** A coloured pill label, e.g. "연결됨". */
+internal fun Context.pill(s: String, color: Int): TextView = text(s, 12f, color).apply {
+    typeface = BOLD
+    background = rounded(Palette.soft(color), 99)
+    setPadding(dp(10), dp(4), dp(10), dp(4))
+    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+}
+
+/** A line with a leading badge, for lists of rules. */
+internal fun Context.bullet(glyph: String, color: Int, s: CharSequence): LinearLayout = row().apply {
+    gravity = Gravity.TOP
+    setPadding(0, dp(5), 0, dp(5))
+    addView(badge(glyph, color).apply {
+        (layoutParams as LinearLayout.LayoutParams).apply { width = dp(22); height = dp(22) }
+        textSize = 11f
+    })
+    addView(text(s, 14f).apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+}
+
+internal fun Context.divider(): View = View(this).apply {
+    setBackgroundColor(Palette.line)
+    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+        topMargin = dp(8)
+        bottomMargin = dp(8)
+    }
 }
 
 internal fun Context.spacer(heightDp: Int): View = View(this).apply {

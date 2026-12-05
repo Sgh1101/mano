@@ -18,12 +18,14 @@ import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
 import android.view.Gravity
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import io.github.sgh1101.sonbal.BuildConfig
+import io.github.sgh1101.sonbal.R
 import io.github.sgh1101.sonbal.agent.AgentService
 import io.github.sgh1101.sonbal.core.ActivityLog
 import io.github.sgh1101.sonbal.core.AgentState
@@ -63,6 +65,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         settings = Settings.get(this)
         ActivityLog.load(this)
+        Palette.apply(this)
+        styleSystemBars()
         setContentView(buildScreen())
         if (savedInstanceState == null) {
             handleIntent(intent)
@@ -115,26 +119,61 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ layout
 
-    private fun buildScreen(): View {
-        val content = column(16).apply { setBackgroundColor(Palette.bg) }
+    @Suppress("DEPRECATION")
+    private fun styleSystemBars() {
+        window.statusBarColor = Palette.bg
+        window.navigationBarColor = Palette.bg
+        var flags = window.decorView.systemUiVisibility
+        flags = if (Palette.dark) flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() else flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        if (Build.VERSION.SDK_INT >= 27) {
+            flags = if (Palette.dark) flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv() else flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        window.decorView.systemUiVisibility = flags
+    }
 
-        content.addView(text("손발 🤲", 28f, Palette.ink, bold = true))
-        content.addView(muted("이 폰을 AI 비서의 손발로 써요. 결제·본인인증은 주인이 승인해야만 진행돼요.").apply {
-            setPadding(0, dp(4), 0, dp(16))
+    private fun buildScreen(): View {
+        val content = column(16).apply {
+            setBackgroundColor(Palette.bg)
+            setPadding(dp(16), dp(20), dp(16), dp(16))
+        }
+
+        content.addView(row().apply {
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.mipmap.ic_launcher)
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
+            })
+            addView(column().apply {
+                addView(text("손발", 24f, Palette.ink, bold = true).apply { letterSpacing = -0.03f })
+                addView(muted("AI 비서의 손발이 되는 공기계"))
+            })
+        })
+        content.addView(muted("결제·본인인증은 주인이 승인해야만 진행돼요. 비밀번호는 AI가 절대 입력하지 않아요.").apply {
+            setPadding(0, dp(14), 0, dp(18))
         })
 
         // Status
         content.addView(card().apply {
+            setPadding(dp(18), dp(20), dp(18), dp(10))
             val head = row()
             statusDot = dot(Palette.gray)
-            statusTitle = text("", 18f, Palette.ink, bold = true)
+            statusTitle = text("", 19f, Palette.ink, bold = true).apply { letterSpacing = -0.02f }
+            statusDetail = muted("").apply { setPadding(0, dp(2), 0, 0) }
             head.addView(statusDot)
-            head.addView(statusTitle)
+            head.addView(column().apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(statusTitle)
+                addView(statusDetail)
+            })
             addView(head)
-            statusDetail = muted("").apply { setPadding(0, dp(6), 0, 0) }
-            addView(statusDetail)
-            lastAction = muted("").apply { setPadding(0, dp(4), 0, 0) }
+            lastAction = text("", 13f, Palette.ink).apply {
+                background = rounded(Palette.sunken, 12)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(14)
+                }
+            }
             addView(lastAction)
+            addView(divider().apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(14) })
             val pauseRow = switchRow("AI 조작 허용", "끄면 AI 명령을 모두 거절해요 (알림에서도 바꿀 수 있어요)", !settings.paused) { allowed ->
                 if (syncingSwitch) return@switchRow
                 settings.paused = !allowed
@@ -155,11 +194,13 @@ class MainActivity : Activity() {
 
         // Safety
         content.addView(card().apply {
-            addView(title("안전 장치"))
-            addView(text("🔒 결제·주문·송금 버튼 → 주인 승인 (항상)", 14f))
-            addView(text("🔒 본인인증·인증번호 → 주인 승인 (항상)", 14f))
-            addView(text("🔒 비밀번호·PIN 입력 → AI는 절대 못 해요 (항상)", 14f))
-            addView(text("🔒 전화·문자 링크, 손발 앱 자신 → 차단 (항상)", 14f).apply { setPadding(0, 0, 0, dp(6)) })
+            addView(title("안전 장치", "늘 켜져 있어요"))
+            addView(bullet("✓", Palette.green, "결제·주문·송금 버튼 → 주인 승인"))
+            addView(bullet("✓", Palette.green, "본인인증·인증번호 → 주인 승인"))
+            addView(bullet("✓", Palette.green, "비밀번호·PIN 입력 → AI는 절대 못 해요"))
+            addView(bullet("✓", Palette.green, "전화·문자 링크, 손발 앱 자신 → 차단"))
+            addView(divider())
+            addView(text("선택 규칙", 12f, Palette.muted).apply { typeface = MEDIUM; setPadding(0, dp(4), 0, 0) })
             addView(switchRow("금융·인증 앱 안에서는 모두 승인", "은행·페이·카드·증권·PASS 앱 속 모든 조작", settings.sensitiveApps) {
                 settings.sensitiveApps = it
             })
@@ -168,7 +209,9 @@ class MainActivity : Activity() {
                 settings.stayAwakeCharging = it
                 AgentService.instance?.onSettingsChanged()
             })
-            addView(text("내 규칙: 이 단어가 들어간 버튼은 항상 승인받기", 14f, bold = true).apply { setPadding(0, dp(10), 0, 0) })
+            addView(divider())
+            addView(text("내 규칙", 15f).apply { typeface = MEDIUM; setPadding(0, dp(4), 0, 0) })
+            addView(muted("이 단어가 들어간 버튼은 항상 승인받아요."))
             val custom = input("한 줄에 하나씩 (예: 예약하기)", multiLine = true).apply {
                 setText(settings.customKeywords.joinToString("\n"))
             }
@@ -181,8 +224,12 @@ class MainActivity : Activity() {
 
         // Activity log
         content.addView(card().apply {
-            addView(title("최근 활동 (이 폰에만 저장)"))
-            logText = text("", 12f, Palette.muted).apply { typeface = Typeface.MONOSPACE }
+            addView(title("최근 활동", "이 폰에만 저장돼요"))
+            logText = text("", 12f, Palette.muted).apply {
+                typeface = Typeface.MONOSPACE
+                background = rounded(Palette.sunken, 12)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
             addView(logText)
             addView(button("기록 지우기") { ActivityLog.clear(this@MainActivity) })
         })
@@ -221,10 +268,10 @@ class MainActivity : Activity() {
             st.link == Link.CONNECTED -> Triple(Palette.green, "연결됨 · AI 대기 중", "서버: ${st.detail}")
             else -> Triple(Palette.amber, "연결 중…", st.detail)
         }
-        (statusDot.background as? android.graphics.drawable.GradientDrawable)?.setColor(color)
+        setDotColor(statusDot, color)
         statusTitle.text = title
         statusDetail.text = detail
-        lastAction.text = if (st.lastAction.isNotEmpty()) "마지막: ${st.lastAction}" else ""
+        lastAction.text = if (st.lastAction.isNotEmpty()) "마지막 동작 · ${st.lastAction}" else ""
         lastAction.visibility = if (st.lastAction.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
@@ -234,11 +281,15 @@ class MainActivity : Activity() {
         box.addView(title("서버와 연결"))
         val paired = settings.isPaired
         if (paired) {
-            box.addView(text("✅ ${PairLink.hostOf(settings.serverUrl)} 에 연결돼 있어요", 14f))
-            box.addView(muted("관리 페이지: ${settings.serverUrl}/app"))
+            box.addView(row().apply {
+                addView(pill("연결됨", Palette.green).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10) })
+                addView(text(PairLink.hostOf(settings.serverUrl), 14f).apply { typeface = MEDIUM })
+            })
+            box.addView(muted("관리 페이지: ${settings.serverUrl}/app").apply { setPadding(0, dp(8), 0, 0) })
         } else {
-            box.addView(text("① 집 서버 관리 페이지(…workers.dev/app)에서 ‘공기계 연결 QR’을 만들어요.\n② 이 폰 카메라로 QR을 찍고 ‘손발 앱에서 연결하기’를 눌러요.", 14f))
-            box.addView(muted("카메라가 안 되면 연결 링크를 복사해서 아래에 붙여넣어도 돼요."))
+            box.addView(bullet("1", Palette.accent, "집 서버 관리 페이지(…workers.dev/app)에서 ‘연결 QR 만들기’를 눌러요."))
+            box.addView(bullet("2", Palette.accent, "이 폰 카메라로 QR을 찍고 ‘손발 앱에서 연결하기’를 눌러요."))
+            box.addView(muted("카메라가 안 되면 연결 링크를 복사해서 아래에 붙여넣어도 돼요.").apply { setPadding(0, dp(6), 0, 0) })
         }
         val field = input("sonbal://pair?… 또는 https://…/p/…")
         val buttons = row()
@@ -266,7 +317,7 @@ class MainActivity : Activity() {
     private fun renderChecklist() {
         val box = checklist
         box.removeAllViews()
-        box.addView(title("준비 체크리스트 (처음 한 번)"))
+        box.addView(title("준비 체크리스트", "처음 한 번만"))
 
         val serviceEnabled = isServiceEnabled()
         val serviceRunning = AgentService.instance != null
@@ -314,16 +365,19 @@ class MainActivity : Activity() {
     }
 
     private fun item(ok: Boolean, title: String, sub: String, actions: List<Pair<String, () -> Unit>>, warnOnly: Boolean = false): View {
-        val c = column().apply { setPadding(0, dp(6), 0, dp(8)) }
+        val c = column().apply { setPadding(0, dp(8), 0, dp(8)) }
         val mark = when {
-            ok -> "✅"
-            warnOnly -> "⚠️"
-            else -> "⬜"
+            ok -> badge("✓", Palette.green)
+            warnOnly -> badge("!", Palette.amber)
+            else -> badge("", Palette.gray, filled = false)
         }
-        c.addView(text("$mark  $title", 15f, Palette.ink, bold = !ok))
-        c.addView(muted(sub).apply { setPadding(dp(28), dp(2), 0, 0) })
+        c.addView(row().apply {
+            addView(mark)
+            addView(text(title, 15f, if (ok) Palette.muted else Palette.ink).apply { typeface = if (ok) Typeface.DEFAULT else BOLD })
+        })
+        c.addView(muted(sub).apply { setPadding(dp(36), dp(2), 0, 0) })
         if (actions.isNotEmpty()) {
-            val r = row().apply { setPadding(dp(28), 0, 0, 0) }
+            val r = row().apply { setPadding(dp(36), 0, 0, 0) }
             actions.forEach { (label, fn) -> r.addView(button(label) { fn() }) }
             c.addView(r)
         }

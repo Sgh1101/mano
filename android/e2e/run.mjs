@@ -42,6 +42,13 @@ async function adb(...args) {
   return stdout.trim();
 }
 
+/** A screenshot of the device, saved to out/ and printed as base64 (CI artifacts are not always reachable). */
+async function deviceShot(name) {
+  const { stdout } = await execFileP("adb", ["exec-out", "screencap", "-p"], { encoding: "buffer", maxBuffer: 32 * 1024 * 1024 });
+  writeFileSync(join(OUT, `${name}.png`), stdout);
+  console.log(`SHOT ${name} ${stdout.toString("base64")}`);
+}
+
 /** fetch, retried once when a reused keep-alive socket turns out to be closed. */
 async function http(url, opts) {
   try {
@@ -339,6 +346,24 @@ async function scenario() {
   // Asking for it by package never opens Sonbal (the app list leaves it out) nor a look-alike package.
   r = await tool("phone_open", { app: APP });
   assert.match(r.text, /No installed app matches/);
+
+  // Pictures of Sonbal's own screen, light and dark, for checking the design.
+  try {
+    await adb("shell", `am start -W -n ${APP}/.ui.MainActivity`);
+    await sleep(800);
+    await deviceShot("app-light-top");
+    await sh("input swipe 384 1000 384 250 400");
+    await sleep(800);
+    await deviceShot("app-light-more");
+    await sh("cmd uimode night yes");
+    await sleep(1500);
+    await adb("shell", `am start -W -n ${APP}/.ui.MainActivity`);
+    await sleep(800);
+    await deviceShot("app-dark-top");
+    await sh("cmd uimode night no");
+  } catch (e) {
+    log(`app screenshots skipped: ${e.message}`);
+  }
 
   state = await owner("state");
   log(`activity log:\n${state.logs.slice(0, 15).map((l) => `  ${l.origin} ${l.summary}`).join("\n")}`);
