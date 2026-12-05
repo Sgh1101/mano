@@ -147,7 +147,7 @@
     <section class="card" id="pickleCard">
       <div class="card-head">
         <span class="icon-badge green"><svg><use href="#i-chat"/></svg></span>
-        <div class="titles"><h2>피클 연결</h2><p>피클처럼 커넥터 메뉴가 없는 AI는 채팅으로 연결해요</p></div>
+        <div class="titles"><h2>피클 연결</h2><p>커넥터 메뉴가 없는 AI(피클 등)는 채팅에 안내문을 붙여 연결해요</p></div>
       </div>
       <ol class="steps">
         <li><b>안내문 복사</b>를 눌러 피클 채팅창에 그대로 붙여 넣어요.</li>
@@ -156,6 +156,24 @@
       </ol>
       <div class="row mt"><button class="primary" id="btnPickleBrief">안내문 복사</button><button id="btnPickleToken">토큰 복사</button></div>
       <p class="callout info">토큰은 공기계 열쇠예요. 피클이 물어볼 때만 붙여 넣고, 다른 곳에는 올리지 마세요. 새어 나갔다면 위 <b>AI 연결</b>의 <b>주소 새로 만들기</b>를 누르면 예전 토큰이 끊겨요.</p>
+    </section>
+
+    <!-- Grok (custom MCP connector) -->
+    <section class="card" id="grokCard">
+      <div class="card-head">
+        <span class="icon-badge"><svg><use href="#i-spark"/></svg></span>
+        <div class="titles"><h2>그록 연결</h2><p>Grok 앱·그록봇에 커넥터로 붙이고, 첫 프롬프트로 역할을 알려 줘요</p></div>
+      </div>
+      <ol class="steps">
+        <li><b>주소 복사</b> → grok.com/connectors (그록봇은 봇 설정의 <b>Connectors</b>) → <b>New Connector</b> → <b>Custom</b> → 붙여넣기. 인증은 없음으로 두세요.</li>
+        <li><b>첫 프롬프트 복사</b> → 그록봇의 역할(지시사항)이나 첫 채팅에 붙여 넣어요.</li>
+        <li>"공기계 상태 알려 줘"라고 해서 배터리와 지금 앱이 나오면 연결 완료!</li>
+      </ol>
+      <div class="row mt"><button class="primary" id="btnGrokUrl">주소 복사</button><button id="btnGrokPrompt">첫 프롬프트 복사</button></div>
+      <details>
+        <summary>커넥터 메뉴가 없거나 연결이 안 되면</summary>
+        <p class="muted">그록봇은 자기 컴퓨터에서 인터넷 요청을 보낼 수 있어요. 피클과 같은 방법으로 연결하세요: 아래 <b>피클 연결</b>의 <b>안내문 복사</b>를 채팅에 붙여 넣고, 토큰을 물어보면 <b>토큰 복사</b>로 붙여 넣어요.</p>
+      </details>
     </section>
 
     <!-- Notifications -->
