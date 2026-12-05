@@ -533,10 +533,13 @@ class CommandExecutor(private val service: AgentService) {
 
     private suspend fun capture(origin: String?): ScreenSnapshot {
         var snap = withContext(Dispatchers.Default) { reader.capture() }
-        if (snap.elements.isEmpty()) {
-            // Usually a window transition (the previous app still listed on top): look once more.
+        if (snap.elements.isEmpty() || (snap.truncated && snap.elements.size < 20)) {
+            // Usually a window transition: the previous app is still listed on top, or the new one is
+            // too busy drawing to answer in time (reads then take seconds instead of milliseconds).
+            // Look once more and keep the fuller read. Big screens that are cut short by size are not retried.
             delay(600)
-            snap = withContext(Dispatchers.Default) { reader.capture() }
+            val again = withContext(Dispatchers.Default) { reader.capture() }
+            if (again.elements.size >= snap.elements.size) snap = again
         }
         if (origin != null) snapshots[origin] = snap
         return snap
