@@ -365,7 +365,10 @@ class CommandExecutor(private val service: AgentService) {
         val appQuery = args.optString("app").trim()
         if (appQuery.isNotEmpty()) {
             val (app, others) = apps.find(appQuery)
-            if (app == null) return fail("NOT_FOUND", "No installed app matches “$appQuery”. Use phone_list_apps to see what is installed.")
+            if (app == null) {
+                val similar = if (others.isEmpty()) "" else " Similar: ${others.joinToString { "${it.label} (${it.pkg})" }}."
+                return fail("NOT_FOUND", "No installed app matches “$appQuery”.$similar Use phone_list_apps to see what is installed.")
+            }
             if (origin == AGENT) {
                 gate(SafetyPolicy(settings.policyConfig()).evaluate(Action.OpenApp(app.pkg, app.label), contextOf(fresh)),
                     "open", args, fresh, null, null, "‘${app.label}’ 앱 열기")?.let { return it }
@@ -518,7 +521,12 @@ class CommandExecutor(private val service: AgentService) {
     private suspend fun awake(): JSONObject? = waker.ensureAwake()?.let { (code, msg) -> fail(code, msg) }
 
     private suspend fun capture(origin: String?): ScreenSnapshot {
-        val snap = withContext(Dispatchers.Default) { reader.capture() }
+        var snap = withContext(Dispatchers.Default) { reader.capture() }
+        if (snap.elements.isEmpty()) {
+            // Usually a window transition (the previous app still listed on top): look once more.
+            delay(600)
+            snap = withContext(Dispatchers.Default) { reader.capture() }
+        }
         if (origin != null) snapshots[origin] = snap
         return snap
     }

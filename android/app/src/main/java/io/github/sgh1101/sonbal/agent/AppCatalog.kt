@@ -69,6 +69,12 @@ class AppCatalog(private val context: Context) {
         apps.firstOrNull { it.pkg.equals(raw, ignoreCase = true) }?.let { return it to emptyList() }
         val q = Text.compact(raw)
         if (q.isEmpty()) return null to emptyList()
+        // A package name asks for exactly that app: never open another one that merely shares a prefix.
+        // (Unless an app is literally called that, like "Booking.com".)
+        if (PACKAGE_NAME.matches(raw)) {
+            apps.firstOrNull { Text.compact(it.label) == q }?.let { return it to emptyList() }
+            return null to apps.filter { it.pkg.startsWith(raw, ignoreCase = true) }.take(4)
+        }
         val wanted = ALIASES[q].orEmpty()
         apps.firstOrNull { it.pkg in wanted }?.let { return it to emptyList() }
         val names = (listOf(q) + wanted.filter { !it.contains('.') }.map(Text::compact)).distinct()
@@ -96,6 +102,8 @@ class AppCatalog(private val context: Context) {
     }
 
     companion object {
+        private val PACKAGE_NAME = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+
         /** Nicknames → package names or full app labels. Keys are compact (no spaces, lower case). */
         private val ALIASES: Map<String, List<String>> = mapOf(
             "쿠팡" to listOf("com.coupang.mobile"),

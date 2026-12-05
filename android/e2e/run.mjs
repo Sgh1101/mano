@@ -309,6 +309,7 @@ async function scenario() {
   assert.ok(!r.isError, "scroll");
   r = await tool("phone_key", { key: "home" });
   assert.ok(!r.isError, "home");
+  log(`home screen readable: ${!/no readable elements/i.test(r.text)}`);
 
   // The AI may not operate Sonbal itself, e.g. flip its own "AI 조작 허용" switch.
   await adb("shell", `am start -W -n ${APP}/.ui.MainActivity`);
@@ -319,9 +320,9 @@ async function scenario() {
   assert.match(r.text, /BLOCKED/);
   r = await tool("phone_status");
   assert.match(r.text, /"paused":false/);
-  // Asking for it by name never opens Sonbal (the app list leaves it out).
+  // Asking for it by package never opens Sonbal (the app list leaves it out) nor a look-alike package.
   r = await tool("phone_open", { app: APP });
-  assert.doesNotMatch(r.text, /Opened 손발 \(/);
+  assert.match(r.text, /No installed app matches/);
 
   state = await owner("state");
   log(`activity log:\n${state.logs.slice(0, 15).map((l) => `  ${l.origin} ${l.summary}`).join("\n")}`);
