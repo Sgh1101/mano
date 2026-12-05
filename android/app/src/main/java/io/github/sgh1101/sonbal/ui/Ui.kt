@@ -40,22 +40,38 @@ internal object Palette {
         muted = c("#8E8E93")
         line = c("#2C2C2E")
         lineStrong = c("#3A3A3C")
-        primary = c("#0A84FF")
+        primary = c("#0091FF")
         onPrimary = c("#FFFFFF")
-        accent = c("#0A84FF")
+        accent = c("#0091FF")
         green = c("#30D158")
-        amber = c("#FF9F0A")
-        red = c("#FF453A")
+        amber = c("#FF9230")
+        red = c("#FF4245")
         blue = accent
         gray = c("#636366")
     }
 
-    /** The page background: flat black with one faint blue light at the top (content surfaces stay solid). */
-    fun backdrop(): android.graphics.drawable.Drawable =
-        GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#0D1A2E"), Color.BLACK, Color.BLACK, Color.BLACK),
+    /**
+     * The page background, like a wallpaper: indigo, blue and purple light (iOS 26 system colours) under a
+     * dimming layer, so the translucent cards on top stay legible (Apple HIG › Materials).
+     */
+    fun backdrop(): android.graphics.drawable.Drawable {
+        fun glow(color: String, cx: Float, cy: Float, radius: Float) = GradientDrawable().apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            setGradientCenter(cx, cy)
+            gradientRadius = radius
+            colors = intArrayOf(Color.parseColor(color), Color.TRANSPARENT)
+        }
+        return android.graphics.drawable.LayerDrawable(
+            arrayOf(
+                GradientDrawable().apply { setColor(Color.parseColor("#0B0D1F")) },
+                glow("#B36D7CFF", 0.15f, 0.08f, 1100f),
+                glow("#99FF375F", 0.95f, 0.02f, 800f),
+                glow("#990091FF", 0.75f, 0.45f, 1200f),
+                glow("#80DB34F2", 0.10f, 0.75f, 1100f),
+                GradientDrawable().apply { setColor(Color.parseColor("#59000000")) }, // 35% dimming
+            ),
         )
+    }
 
     /** The colour at low opacity: badge and status-orb backgrounds. */
     fun soft(color: Int, alpha: Int = if (dark) 46 else 30): Int = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
@@ -84,7 +100,8 @@ internal fun Context.row(): LinearLayout = LinearLayout(this).apply {
 }
 
 internal fun Context.card(): LinearLayout = column(18).apply {
-    background = rounded(Palette.card, 18)
+    // Translucent "material" card with a hairline rim light.
+    background = rounded(Palette.soft(Palette.card, 150), 22, Color.parseColor("#29FFFFFF"))
     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         bottomMargin = dp(14)
     }
