@@ -145,7 +145,7 @@ cd server && npm ci && npm run typecheck && npm test   # wrangler dev + 가짜 �
 cd android && ./gradlew :app:testDebugUnitTest :app:assembleRelease
 
 # 에뮬레이터에서 전체 흐름 (adb에 에뮬레이터 1대, server에서 npm ci 먼저)
-cd android && ./gradlew :app:assembleDebug :fixture:assembleDebug && cd .. && node android/e2e/run.mjs
+cd android && ./gradlew :app:assembleDebug :fixture:assembleDebug && cd .. && node android/e2e/run.mjs   # SONBAL_APK=… 로 다른 APK
 ```
 
 GitHub Actions가 서버·앱 코드가 바뀔 때마다 서버 테스트, APK 빌드(단위 테스트·lint), 에뮬레이터 종단 테스트를 돌려요.

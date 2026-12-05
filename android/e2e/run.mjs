@@ -20,6 +20,8 @@ const PASSWORD = "e2e-password-123";
 const APP = "io.github.sgh1101.sonbal";
 const SHOP = "io.github.sgh1101.sonbal.fixture";
 const OUT = process.env.E2E_OUT || join(ROOT, "android", "e2e", "out");
+// CI installs the minified release build; locally the debug build is fine.
+const APK = process.env.SONBAL_APK || join(ROOT, "android/app/build/outputs/apk/debug/app-debug.apk");
 mkdirSync(OUT, { recursive: true });
 
 let cookie = "";
@@ -198,9 +200,9 @@ async function preparePhone() {
   await adb("shell", "settings put global window_animation_scale 0");
   await adb("shell", "settings put global transition_animation_scale 0");
   await adb("shell", "settings put global animator_duration_scale 0");
-  await adb("install", "-r", "-g", join(ROOT, "android/app/build/outputs/apk/debug/app-debug.apk"));
+  await adb("install", "-r", "-g", APK);
   await adb("install", "-r", join(ROOT, "android/fixture/build/outputs/apk/debug/fixture-debug.apk"));
-  log("APKs installed");
+  log(`APKs installed (${APK.split("/").pop()})`);
   // A freshly booted emulator is at its busiest; start once the home screen answers.
   await until("home screen", async () => {
     const xml = await uiDump();

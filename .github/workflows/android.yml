@@ -103,7 +103,8 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
         working-directory: server
-      - run: ./gradlew --no-daemon :app:assembleDebug :fixture:assembleDebug
+      # The release build (minified by R8) is what people install, so that is what the test drives.
+      - run: ./gradlew --no-daemon :app:assembleRelease :fixture:assembleDebug
         working-directory: android
       - name: Enable KVM
         run: |
@@ -112,6 +113,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SONBAL_APK: ${{ github.workspace }}/android/app/build/outputs/apk/release/app-release.apk
         with:
           api-level: 34
           target: google_apis
