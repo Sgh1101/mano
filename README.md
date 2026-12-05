@@ -144,11 +144,13 @@ cd server && npm ci && npm run typecheck && npm test   # wrangler dev + 가짜 �
 # 앱 (JDK 17, Android SDK)
 cd android && ./gradlew :app:testDebugUnitTest :app:assembleRelease
 
-# 에뮬레이터에서 전체 흐름 (adb에 에뮬레이터 1대)
+# 에뮬레이터에서 전체 흐름 (adb에 에뮬레이터 1대, server에서 npm ci 먼저)
 cd android && ./gradlew :app:assembleDebug :fixture:assembleDebug && cd .. && node android/e2e/run.mjs
 ```
 
-GitHub Actions가 푸시마다 서버 테스트, APK 빌드, 에뮬레이터 종단 테스트를 돌려요.
+GitHub Actions가 서버·앱 코드가 바뀔 때마다 서버 테스트, APK 빌드(단위 테스트·lint), 에뮬레이터 종단 테스트를 돌려요.
+종단 테스트는 진짜 안드로이드 14 에뮬레이터에서 페어링 → 화면 읽기 → 결제 버튼 승인/거절 → 비밀번호·전화 링크 차단 →
+일시정지 → 손발 자신 조작 차단까지 확인해요.
 `v*` 태그를 푸시하면 릴리스에 `sonbal.apk`가 올라가요. 업데이트가 덮어 설치되려면 같은 서명 키가 필요하니,
 저장소 시크릿 `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`를 설정하세요
 (없으면 매번 다른 임시 키로 서명돼요).
