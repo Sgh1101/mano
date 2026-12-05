@@ -40,8 +40,8 @@ internal object Palette {
         muted = c("#8E8E93")
         line = c("#2C2C2E")
         lineStrong = c("#3A3A3C")
-        primary = c("#F5F5F7")
-        onPrimary = c("#000000")
+        primary = c("#0A84FF")
+        onPrimary = c("#FFFFFF")
         accent = c("#0A84FF")
         green = c("#30D158")
         amber = c("#FF9F0A")
@@ -50,20 +50,12 @@ internal object Palette {
         gray = c("#636366")
     }
 
-    /** The page background: soft coloured light at the top fading into black. */
-    fun backdrop(): android.graphics.drawable.Drawable {
-        val glow = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#3A2F8F"), Color.parseColor("#0B1A3A"), Color.BLACK, Color.BLACK),
+    /** The page background: flat black with one faint blue light at the top (content surfaces stay solid). */
+    fun backdrop(): android.graphics.drawable.Drawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#0D1A2E"), Color.BLACK, Color.BLACK, Color.BLACK),
         )
-        val pink = GradientDrawable().apply {
-            gradientType = GradientDrawable.RADIAL_GRADIENT
-            setGradientCenter(0.9f, 0.05f)
-            gradientRadius = 900f
-            colors = intArrayOf(Color.parseColor("#55FF375F"), Color.TRANSPARENT)
-        }
-        return android.graphics.drawable.LayerDrawable(arrayOf(glow, pink))
-    }
 
     /** The colour at low opacity: badge and status-orb backgrounds. */
     fun soft(color: Int, alpha: Int = if (dark) 46 else 30): Int = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
@@ -92,7 +84,7 @@ internal fun Context.row(): LinearLayout = LinearLayout(this).apply {
 }
 
 internal fun Context.card(): LinearLayout = column(18).apply {
-    background = rounded(Palette.soft(Palette.card, 225), 24, Color.parseColor("#26FFFFFF"))
+    background = rounded(Palette.card, 18)
     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         bottomMargin = dp(14)
     }

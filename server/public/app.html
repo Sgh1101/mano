@@ -24,70 +24,65 @@
     <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
     <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
   </svg>
 
   <header class="top">
-    <a class="brand" href="/app"><img src="/icons/icon.svg" alt="">마노</a>
+    <a class="brand" href="#home"><img src="/icons/icon.svg" alt="">마노</a>
     <span id="topStatus" class="pill">불러오는 중…</span>
     <span class="spacer"></span>
     <span id="whoami" class="whoami"></span>
-    <a class="ghost-link" href="/logout">로그아웃</a>
   </header>
 
   <main>
-    <!-- First-run guide -->
-    <section id="onboarding" class="card onboarding hidden">
-      <div class="card-head">
-        <span class="icon-badge rainbow"><svg><use href="#i-spark"/></svg></span>
-        <div class="titles"><span class="eyebrow">시작하기 · 3~5분</span><h2>처음 한 번만 세팅해요</h2></div>
+    <!-- ============================================================ 홈 -->
+    <section class="tab" data-tab="home">
+      <div class="hero" id="hero">
+        <div class="hero-line"><span class="status-dot"></span><span class="hero-kicker" id="heroKicker">공기계</span></div>
+        <h1 class="hero-title" id="heroTitle">불러오는 중…</h1>
+        <p class="hero-sub" id="heroSub">공기계 상태를 확인하고 있어요</p>
+        <div class="stats" id="statusGrid"></div>
       </div>
-      <ol class="steps">
-        <li><b>공기계 연결</b> — 아래 <a href="#pairCard">폰 연결</a>에서 QR을 만들고, 공기계 카메라로 찍어 앱을 설치·연결하세요.</li>
-        <li><b>AI 연결</b> — <a href="#aiCard">AI 연결</a>의 주소를 Claude·ChatGPT 같은 AI에 커넥터로 추가하세요.</li>
-        <li><b>승인 알림</b> — 평소 쓰는 내 폰에서 이 페이지를 열고 <a href="#notifyCard">알림 받기</a>를 켜세요.</li>
-      </ol>
-    </section>
 
-    <!-- Status -->
-    <section class="card hero" id="hero">
-      <div class="hero-main">
-        <div class="hero-orb"><span></span></div>
-        <div class="grow">
-          <p class="hero-title" id="heroTitle">불러오는 중…</p>
-          <p class="hero-sub" id="heroSub">공기계 상태를 확인하고 있어요</p>
+      <div class="group">
+        <div class="cell">
+          <div class="cell-text"><b>AI 일시정지</b><span>켜면 AI의 모든 명령을 거절해요</span></div>
+          <label class="switch" aria-label="AI 일시정지"><input type="checkbox" id="pauseToggle"></label>
         </div>
       </div>
-      <div class="status-grid" id="statusGrid"></div>
-      <div class="toggle-row">
-        <div class="grow"><b>AI 일시정지</b><span>켜면 AI의 모든 명령을 거절해요</span></div>
-        <label class="switch" aria-label="AI 일시정지"><input type="checkbox" id="pauseToggle"></label>
-      </div>
-      <p id="pauseNote" class="muted hidden"></p>
-    </section>
+      <p id="pauseNote" class="footnote hidden"></p>
 
-    <!-- Requests -->
-    <section class="card" id="requestsCard">
-      <div class="card-head">
-        <span class="icon-badge orange"><svg><use href="#i-shield"/></svg></span>
-        <div class="titles"><h2>승인 요청 · AI 질문</h2><p>결제·본인인증 직전에 AI가 멈추고 여기서 물어봐요</p></div>
-      </div>
+      <h2 class="section-title" id="requestsCard">승인 요청</h2>
       <div id="requests"></div>
+
+      <!-- First-run setup, one step at a time -->
+      <div id="onboarding" class="hidden">
+        <h2 class="section-title">시작하기 <span id="setupCount" class="muted"></span></h2>
+        <div class="group" id="setupSteps"></div>
+      </div>
+
+      <h2 class="section-title">최근 활동</h2>
+      <div class="group"><div id="log" class="log"></div></div>
     </section>
 
-    <!-- Live control -->
-    <section class="card" id="liveCard">
-      <div class="card-head">
-        <span class="icon-badge blue"><svg><use href="#i-phone"/></svg></span>
-        <div class="titles"><h2>실시간 화면</h2><p>화면을 누르면 공기계의 그 자리를 탭해요</p></div>
-        <label class="switch calm"><input type="checkbox" id="liveAuto">자동</label>
+    <!-- ============================================================ 화면 -->
+    <section class="tab hidden" data-tab="screen" id="liveCard">
+      <div class="tab-head">
+        <h1 class="large-title">화면</h1>
+        <label class="switch calm"><input type="checkbox" id="liveAuto">자동 새로고침</label>
       </div>
+      <p class="lead-muted">화면을 누르면 공기계의 그 자리를 탭해요. 인증번호·비밀번호처럼 AI가 하면 안 되는 건 여기서 직접 입력해요.</p>
       <div class="live">
         <div class="screen-wrap" id="screenWrap">
           <img id="screen" class="screen" alt="공기계 화면">
         </div>
-        <p id="screenInfo" class="muted tc"></p>
+        <p id="screenInfo" class="footnote tc"></p>
+        <button id="btnRefresh" class="primary big"><svg><use href="#i-refresh"/></svg>화면 보기</button>
         <div class="keys">
-          <button id="btnRefresh" class="primary"><svg><use href="#i-refresh"/></svg>화면 보기</button>
           <button data-key="back">뒤로</button>
           <button data-key="home">홈</button>
           <button data-key="recents">최근 앱</button>
@@ -97,141 +92,148 @@
         </div>
         <div class="typebar">
           <input type="text" id="typeText" placeholder="입력할 글자 (먼저 입력칸을 탭)" autocomplete="off">
-          <button id="btnType">입력</button>
+          <button id="btnType" class="primary">입력</button>
         </div>
-        <p class="muted tc">인증번호·비밀번호처럼 AI가 하면 안 되는 건 여기서 직접 입력하세요.</p>
       </div>
     </section>
 
-    <!-- Pairing -->
-    <section class="card" id="pairCard">
-      <div class="card-head">
-        <span class="icon-badge indigo"><svg><use href="#i-qr"/></svg></span>
-        <div class="titles"><h2>폰 연결</h2><p>공기계 카메라로 QR을 찍으면 설치부터 연결까지 안내해요</p></div>
-      </div>
-      <div id="pairedInfo"></div>
-      <ol class="steps">
-        <li>아래 버튼으로 연결 QR을 만들어요 (10분 유효, 한 번만 사용).</li>
-        <li><b>공기계</b> 카메라로 QR을 찍으면 안내 페이지가 열려요 → 앱 설치 → <b>앱에서 연결하기</b>.</li>
-        <li>앱 안내대로 <b>접근성 권한</b>을 켜면 끝!</li>
-      </ol>
-      <div class="row mt"><button class="primary" id="btnPair">연결 QR 만들기</button><button class="bad hidden" id="btnUnpair">연결 해제</button></div>
-      <div id="pairBox" class="hidden">
-        <div class="qr"><img id="pairQr" alt="연결 QR"></div>
-        <p class="muted tc" id="pairTimer"></p>
-        <div class="copy"><input id="pairUrl" readonly><button data-copy="pairUrl">복사</button></div>
-      </div>
-    </section>
+    <!-- ============================================================ 연결 -->
+    <section class="tab hidden" data-tab="connect">
+      <h1 class="large-title">연결</h1>
 
-    <!-- AI connection -->
-    <section class="card" id="aiCard">
-      <div class="card-head">
-        <span class="icon-badge purple"><svg><use href="#i-spark"/></svg></span>
-        <div class="titles"><h2>AI 연결</h2><p>MCP 커넥터 주소 하나로 Claude·ChatGPT 등에 연결해요</p></div>
-      </div>
-      <div class="copy"><input id="mcpUrl" readonly><button data-copy="mcpUrl" class="primary">복사</button></div>
-      <p class="callout info">이 주소는 <b>비밀번호처럼</b> 다루세요. 주소를 아는 사람은 공기계를 조작할 수 있어요 (결제·본인인증은 여전히 승인 필요).</p>
-      <details>
-        <summary>Claude / ChatGPT / 기타 AI에 추가하는 법</summary>
+      <h2 class="section-title" id="pairCard">공기계</h2>
+      <div class="group pad">
+        <div id="pairedInfo"></div>
         <ol class="steps">
-          <li><b>Claude</b> (웹·데스크톱·모바일): 설정 → 커넥터 → <i>커스텀 커넥터 추가</i> → 위 주소 붙여넣기.</li>
-          <li><b>ChatGPT</b>: 설정 → 앱 및 커넥터 → 고급 → <i>개발자 모드</i> 켜기 → 커넥터 만들기 → 위 주소, 인증 없음.</li>
-          <li><b>Claude Code / Cursor 등</b>: <code id="cliHint">claude mcp add --transport http sonbal &lt;주소&gt;</code></li>
-          <li><b>MCP를 못 쓰는 AI</b>: REST API <code id="restBase"></code> (헤더 <code>Authorization: Bearer &lt;토큰&gt;</code>), 명세는 <a id="openapiLink" target="_blank" rel="noreferrer">openapi.json</a>.</li>
+          <li>연결 QR을 만들어요 (10분 유효, 한 번만 사용).</li>
+          <li><b>공기계</b> 카메라로 QR을 찍어 앱을 설치하고 <b>마노 앱에서 연결하기</b>를 눌러요.</li>
+          <li>앱 안내에 동의하고 <b>접근성 권한</b>을 켜면 끝이에요.</li>
         </ol>
-        <p class="muted">메뉴 이름은 앱 버전에 따라 조금 다를 수 있어요.</p>
-      </details>
-      <div class="row mt"><button class="bad small" id="btnRotate">주소 새로 만들기 (기존 주소 끊기)</button></div>
-    </section>
-
-    <!-- Pickle (agents without MCP: paste a guide into the chat) -->
-    <section class="card" id="pickleCard">
-      <div class="card-head">
-        <span class="icon-badge green"><svg><use href="#i-chat"/></svg></span>
-        <div class="titles"><h2>피클 연결</h2><p>커넥터 메뉴가 없는 AI(피클 등)는 채팅에 안내문을 붙여 연결해요</p></div>
+        <div class="row mt"><button class="primary" id="btnPair">연결 QR 만들기</button><button class="bad hidden" id="btnUnpair">연결 해제</button></div>
+        <div id="pairBox" class="hidden">
+          <div class="qr"><img id="pairQr" alt="연결 QR"></div>
+          <p class="footnote tc" id="pairTimer"></p>
+          <div class="copy"><input id="pairUrl" readonly><button data-copy="pairUrl">복사</button></div>
+        </div>
       </div>
-      <ol class="steps">
-        <li><b>안내문 복사</b>를 눌러 피클 채팅창에 그대로 붙여 넣어요.</li>
-        <li>피클이 토큰을 물어보면 <b>토큰 복사</b>를 눌러 붙여 넣어요.</li>
-        <li>피클이 공기계 배터리와 지금 화면을 알려 주면 연결 완료! 이제 "공기계로 쿠팡에서 ~ 찾아 줘"처럼 말하면 돼요.</li>
-      </ol>
-      <div class="row mt"><button class="primary" id="btnPickleBrief">안내문 복사</button><button id="btnPickleToken">토큰 복사</button></div>
-      <p class="callout info">토큰은 공기계 열쇠예요. 피클이 물어볼 때만 붙여 넣고, 다른 곳에는 올리지 마세요. 새어 나갔다면 위 <b>AI 연결</b>의 <b>주소 새로 만들기</b>를 누르면 예전 토큰이 끊겨요.</p>
-    </section>
 
-    <!-- Grok (custom MCP connector) -->
-    <section class="card" id="grokCard">
-      <div class="card-head">
-        <span class="icon-badge"><svg><use href="#i-spark"/></svg></span>
-        <div class="titles"><h2>그록 연결</h2><p>Grok 앱·그록봇에 커넥터로 붙이고, 첫 프롬프트로 역할을 알려 줘요</p></div>
+      <h2 class="section-title" id="aiCard">AI</h2>
+      <div class="group">
+        <details class="disclosure" id="grokCard">
+          <summary><span class="tile"><svg><use href="#i-spark"/></svg></span><span class="cell-text"><b>그록 · 그록봇</b><span>커넥터 주소 + 첫 프롬프트</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
+          <div class="disclosure-body">
+            <ol class="steps">
+              <li><b>주소 복사</b> → grok.com/connectors (그록봇은 봇 설정의 <b>Connectors</b>) → <b>New Connector</b> → <b>Custom</b> → 붙여넣기. 인증은 없음.</li>
+              <li><b>첫 프롬프트 복사</b> → 그록봇 역할(지시사항)이나 첫 채팅에 붙여넣기.</li>
+              <li>"공기계 상태 알려 줘" → 배터리가 나오면 연결 완료.</li>
+            </ol>
+            <div class="row"><button class="primary" id="btnGrokUrl">주소 복사</button><button id="btnGrokPrompt">첫 프롬프트 복사</button></div>
+            <p class="footnote">커넥터 메뉴가 없으면 아래 피클과 같은 방법(안내문 + 토큰)으로도 돼요.</p>
+          </div>
+        </details>
+        <details class="disclosure" id="pickleCard">
+          <summary><span class="tile green"><svg><use href="#i-chat"/></svg></span><span class="cell-text"><b>피클</b><span>채팅에 안내문 붙여넣기</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
+          <div class="disclosure-body">
+            <ol class="steps">
+              <li><b>안내문 복사</b> → 피클 채팅창에 그대로 붙여넣기.</li>
+              <li>피클이 토큰을 물어보면 <b>토큰 복사</b> → 붙여넣기.</li>
+              <li>피클이 공기계 배터리와 지금 앱을 알려 주면 연결 완료.</li>
+            </ol>
+            <div class="row"><button class="primary" id="btnPickleBrief">안내문 복사</button><button id="btnPickleToken">토큰 복사</button></div>
+            <p class="footnote">토큰은 공기계 열쇠예요. 피클이 물어볼 때만 붙여 넣으세요.</p>
+          </div>
+        </details>
+        <details class="disclosure">
+          <summary><span class="tile blue"><svg><use href="#i-link"/></svg></span><span class="cell-text"><b>Claude · ChatGPT · 기타</b><span>MCP 커넥터 주소</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
+          <div class="disclosure-body">
+            <div class="copy"><input id="mcpUrl" readonly><button data-copy="mcpUrl" class="primary">복사</button></div>
+            <ol class="steps">
+              <li><b>Claude</b>: 설정 → 커넥터 → 커스텀 커넥터 추가 → 주소 붙여넣기.</li>
+              <li><b>ChatGPT</b>: 설정 → 앱 및 커넥터 → 고급 → 개발자 모드 → 커넥터 만들기 → 주소, 인증 없음.</li>
+              <li><b>Claude Code · Cursor</b>: <code id="cliHint">claude mcp add --transport http mano &lt;주소&gt;</code></li>
+              <li><b>MCP를 못 쓰는 AI</b>: REST <code id="restBase"></code> (헤더 <code>Authorization: Bearer &lt;토큰&gt;</code>), 명세 <a id="openapiLink" target="_blank" rel="noreferrer">openapi.json</a>.</li>
+            </ol>
+          </div>
+        </details>
       </div>
-      <ol class="steps">
-        <li><b>주소 복사</b> → grok.com/connectors (그록봇은 봇 설정의 <b>Connectors</b>) → <b>New Connector</b> → <b>Custom</b> → 붙여넣기. 인증은 없음으로 두세요.</li>
-        <li><b>첫 프롬프트 복사</b> → 그록봇의 역할(지시사항)이나 첫 채팅에 붙여 넣어요.</li>
-        <li>"공기계 상태 알려 줘"라고 해서 배터리와 지금 앱이 나오면 연결 완료!</li>
-      </ol>
-      <div class="row mt"><button class="primary" id="btnGrokUrl">주소 복사</button><button id="btnGrokPrompt">첫 프롬프트 복사</button></div>
-      <details>
-        <summary>커넥터 메뉴가 없거나 연결이 안 되면</summary>
-        <p class="muted">그록봇은 자기 컴퓨터에서 인터넷 요청을 보낼 수 있어요. 피클과 같은 방법으로 연결하세요: 아래 <b>피클 연결</b>의 <b>안내문 복사</b>를 채팅에 붙여 넣고, 토큰을 물어보면 <b>토큰 복사</b>로 붙여 넣어요.</p>
-      </details>
-    </section>
-
-    <!-- Notifications -->
-    <section class="card" id="notifyCard">
-      <div class="card-head">
-        <span class="icon-badge red"><svg><use href="#i-bell"/></svg></span>
-        <div class="titles"><h2>승인 알림</h2><p>결제·본인인증 직전이나 AI가 질문할 때 내 폰으로 알려 줘요</p></div>
+      <p class="footnote">주소와 토큰은 비밀번호처럼 다루세요. 아는 사람은 공기계를 조작할 수 있어요 (결제·본인인증은 여전히 내 승인 필요).</p>
+      <div class="group">
+        <button class="cell danger-cell" id="btnRotate">주소·토큰 새로 만들기 (기존 연결 끊기)</button>
       </div>
-      <p id="iosHint" class="callout info hidden">아이폰은 Safari 공유 버튼 → <b>홈 화면에 추가</b> 후, 홈 화면의 마노 아이콘으로 열어야 알림을 켤 수 있어요 (iOS 16.4+).</p>
-      <div class="row"><button class="primary" id="btnPush">이 기기에서 알림 받기</button><button id="btnPushTest">테스트 알림</button></div>
-      <p id="pushInfo" class="muted"></p>
-      <hr class="divider">
-      <h3>다른 기기에서 이 페이지 열기</h3>
-      <p class="muted">PC에서 세팅 중이라면 내 폰 카메라로 QR을 찍어 바로 로그인하세요 (5분 유효).</p>
-      <div class="row"><button id="btnLoginQr">로그인 QR 만들기</button></div>
-      <div id="loginBox" class="hidden"><div class="qr"><img id="loginQr" alt="로그인 QR"></div></div>
-      <details>
-        <summary>고급: ntfy 앱으로도 받기 (선택)</summary>
-        <p class="muted">ntfy 앱(무료)에서 아래 토픽을 구독하면 알림이 와요. 내용은 "확인할 요청이 있어요"만 보내요.</p>
-        <div class="row"><input type="text" id="ntfyTopic" class="grow" placeholder="비워두면 끔"><button id="btnNtfyGen">랜덤</button><button id="btnNtfySave" class="primary">저장</button></div>
-      </details>
     </section>
 
-    <!-- Account -->
-    <section class="card" id="accountCard">
-      <div class="card-head">
-        <span class="icon-badge"><svg><use href="#i-shield"/></svg></span>
-        <div class="titles"><h2>내 계정</h2><p id="accountInfo">비밀번호를 바꾸면 다른 기기는 로그아웃돼요</p></div>
+    <!-- ============================================================ 설정 -->
+    <section class="tab hidden" data-tab="settings">
+      <h1 class="large-title">설정</h1>
+
+      <h2 class="section-title" id="notifyCard">승인 알림</h2>
+      <div class="group pad">
+        <p id="iosHint" class="callout info hidden">아이폰은 Safari 공유 버튼 → <b>홈 화면에 추가</b> 후, 홈 화면의 마노 아이콘으로 열어야 알림을 켤 수 있어요 (iOS 16.4+).</p>
+        <p class="cell-note">결제·본인인증 직전이나 AI가 질문할 때 이 기기로 알려 줘요.</p>
+        <div class="row mt"><button class="primary" id="btnPush">이 기기에서 알림 받기</button><button id="btnPushTest">테스트 알림</button></div>
+        <p id="pushInfo" class="footnote"></p>
       </div>
-      <details>
-        <summary>비밀번호 바꾸기</summary>
-        <label for="pwCurrent">지금 비밀번호</label>
-        <input id="pwCurrent" type="password" autocomplete="current-password">
-        <label for="pwNext">새 비밀번호 (8자 이상)</label>
-        <input id="pwNext" type="password" autocomplete="new-password">
-        <div class="row mt"><button class="primary" id="btnPassword">바꾸기</button></div>
-      </details>
-      <details>
-        <summary>계정 삭제</summary>
-        <p class="muted">공기계 연결, AI 주소, 승인 요청, 활동 기록, 알림 설정까지 모두 즉시 영구 삭제돼요. 되돌릴 수 없어요.</p>
-        <label for="delPw">비밀번호 확인</label>
-        <input id="delPw" type="password" autocomplete="current-password">
-        <div class="row mt"><button class="bad" id="btnDeleteAccount">계정과 데이터 모두 삭제</button></div>
-      </details>
-    </section>
-
-    <!-- Log -->
-    <section class="card">
-      <div class="card-head">
-        <span class="icon-badge"><svg><use href="#i-list"/></svg></span>
-        <div class="titles"><h2>최근 활동</h2><p>AI와 내가 한 일이 시간순으로 남아요</p></div>
+      <div class="group">
+        <details class="disclosure">
+          <summary><span class="cell-text"><b>ntfy 앱으로도 받기</b><span>선택</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
+          <div class="disclosure-body">
+            <p class="cell-note">ntfy 앱(무료)에서 이 토픽을 구독하면 알림이 와요. 내용은 "확인할 요청이 있어요"만 보내요.</p>
+            <div class="row"><input type="text" id="ntfyTopic" class="grow" placeholder="비워두면 끔"><button id="btnNtfyGen">랜덤</button><button id="btnNtfySave" class="primary">저장</button></div>
+          </div>
+        </details>
+        <details class="disclosure">
+          <summary><span class="cell-text"><b>다른 기기에서 로그인</b><span>QR로 바로 로그인 (5분 유효)</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
+          <div class="disclosure-body">
+            <div class="row"><button id="btnLoginQr">로그인 QR 만들기</button></div>
+            <div id="loginBox" class="hidden"><div class="qr"><img id="loginQr" alt="로그인 QR"></div></div>
+          </div>
+        </details>
       </div>
-      <div id="log" class="log"></div>
-    </section>
 
-    <p class="foot"><span id="version"></span> · <a href="/privacy">개인정보처리방침</a> · <a href="/terms">이용약관</a> · <a href="https://github.com/Sgh1101/sonbal" target="_blank" rel="noreferrer">GitHub</a></p>
+      <h2 class="section-title" id="accountCard">계정</h2>
+      <div class="group">
+        <div class="cell"><div class="cell-text"><b>아이디</b><span id="accountInfo">—</span></div></div>
+        <details class="disclosure">
+          <summary><span class="cell-text"><b>비밀번호 바꾸기</b><span>바꾸면 다른 기기는 로그아웃돼요</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
+          <div class="disclosure-body">
+            <label for="pwCurrent">지금 비밀번호</label>
+            <input id="pwCurrent" type="password" autocomplete="current-password">
+            <label for="pwNext">새 비밀번호 (8자 이상)</label>
+            <input id="pwNext" type="password" autocomplete="new-password">
+            <div class="row mt"><button class="primary" id="btnPassword">바꾸기</button></div>
+          </div>
+        </details>
+        <a class="cell link-cell" href="/logout">로그아웃</a>
+      </div>
+
+      <h2 class="section-title">정보</h2>
+      <div class="group">
+        <a class="cell link-cell" href="/privacy">개인정보처리방침<svg class="chev"><use href="#i-chev"/></svg></a>
+        <a class="cell link-cell" href="/terms">이용약관<svg class="chev"><use href="#i-chev"/></svg></a>
+        <a class="cell link-cell" href="https://github.com/Sgh1101/sonbal" target="_blank" rel="noreferrer">오픈소스 (GitHub)<svg class="chev"><use href="#i-chev"/></svg></a>
+      </div>
+
+      <div class="group">
+        <details class="disclosure">
+          <summary><span class="cell-text"><b class="danger-text">계정 삭제</b><span>모든 데이터가 즉시 영구 삭제돼요</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
+          <div class="disclosure-body">
+            <p class="cell-note">공기계 연결, AI 주소, 승인 요청, 활동 기록, 알림 설정까지 모두 지워져요. 되돌릴 수 없어요.</p>
+            <label for="delPw">비밀번호 확인</label>
+            <input id="delPw" type="password" autocomplete="current-password">
+            <div class="row mt"><button class="bad" id="btnDeleteAccount">계정과 데이터 모두 삭제</button></div>
+          </div>
+        </details>
+      </div>
+      <p class="foot"><span id="version"></span></p>
+    </section>
   </main>
+
+  <nav class="tabbar" aria-label="메뉴">
+    <a href="#home" data-go="home"><span class="tab-icon"><svg><use href="#i-home"/></svg><span class="badge hidden" id="tabBadge"></span></span>홈</a>
+    <a href="#screen" data-go="screen"><span class="tab-icon"><svg><use href="#i-phone"/></svg></span>화면</a>
+    <a href="#connect" data-go="connect"><span class="tab-icon"><svg><use href="#i-link"/></svg></span>연결</a>
+    <a href="#settings" data-go="settings"><span class="tab-icon"><svg><use href="#i-gear"/></svg></span>설정</a>
+  </nav>
 
   <script src="/assets/app.js"></script>
 </body>
