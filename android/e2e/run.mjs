@@ -200,6 +200,9 @@ async function preparePhone() {
   await adb("shell", "settings put global window_animation_scale 0");
   await adb("shell", "settings put global transition_animation_scale 0");
   await adb("shell", "settings put global animator_duration_scale 0");
+  // A system app that stops responding is restarted instead of covering the screen with a dialog.
+  // (If Sonbal itself stopped responding it would be killed too, and the test would still fail.)
+  await adb("shell", "settings put global hide_error_dialogs 1");
   await adb("install", "-r", "-g", APK);
   await adb("install", "-r", join(ROOT, "android/fixture/build/outputs/apk/debug/fixture-debug.apk"));
   log(`APKs installed (${APK.split("/").pop()})`);
