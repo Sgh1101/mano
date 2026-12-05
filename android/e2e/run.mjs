@@ -309,6 +309,7 @@ async function scenario() {
   assert.ok(!r.isError, "scroll");
   r = await tool("phone_key", { key: "home" });
   assert.ok(!r.isError, "home");
+  assert.doesNotMatch(r.text, /App: 손발 테스트 가게/, "the result shows the home screen, not the app we left");
   log(`home screen readable: ${!/no readable elements/i.test(r.text)}`);
 
   // The AI may not operate Sonbal itself, e.g. flip its own "AI 조작 허용" switch.

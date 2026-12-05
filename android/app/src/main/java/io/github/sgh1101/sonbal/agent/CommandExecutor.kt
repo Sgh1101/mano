@@ -204,10 +204,11 @@ class CommandExecutor(private val service: AgentService) {
             gate(SafetyPolicy(settings.policyConfig()).evaluate(Action.Tap(el?.let(::targetOf), long), contextOf(fresh)),
                 "tap", args, fresh, el, point, "${appOf(fresh)}‘${el?.shownLabel?.ifBlank { null } ?: what}’ $verb")?.let { return it }
         }
+        val since = System.currentTimeMillis()
         val done = performTap(el, point, long)
         record(origin, "${if (long) "길게 탭" else "탭"} $what", done)
         if (!done) return fail("FAILED", "The tap on $what was not delivered.")
-        settle()
+        settle(since = since, reactMs = TAP_REACT_MS)
         return okWithScreen(origin, "${if (long) "Long-pressed" else "Tapped"} $what.")
     }
 
@@ -337,10 +338,19 @@ class CommandExecutor(private val service: AgentService) {
         }
         awake()?.let { return it }
         if (global != null) {
+            val before = reader.foregroundPackage()
+            val home = if (global == AccessibilityService.GLOBAL_ACTION_HOME) {
+                resolveHandler(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+            } else null
+            val since = System.currentTimeMillis()
             val done = service.performGlobalAction(global)
             record(origin, "키 $key", done)
             if (!done) return fail("FAILED", "The $key key did not work.")
-            settle()
+            if (global == AccessibilityService.GLOBAL_ACTION_HOME && before != home) {
+                // The home screen can take a moment to come forward on slow phones.
+                waitUntil(2_500) { reader.foregroundPackage().let { it.isNotEmpty() && it != before } }
+            }
+            settle(since = since, reactMs = KEY_REACT_MS)
             return okWithScreen(origin, "Pressed $key.")
         }
         if (Build.VERSION.SDK_INT < 30) {
@@ -437,8 +447,9 @@ class CommandExecutor(private val service: AgentService) {
                 if (p.target != null && el == null) return false to "‘${Text.clip(p.target.label, 40)}’ is no longer on screen. Nothing was done."
                 if (p.target == null && !sameApp) return false to "Another app is on screen now. Nothing was done."
                 val point = el?.let { visibleCenter(it, snap.viewport) } ?: p.point ?: return false to "Nothing to tap."
+                val since = System.currentTimeMillis()
                 if (!performTap(el, point, long)) return false to "The tap was not delivered."
-                settle()
+                settle(since = since, reactMs = TAP_REACT_MS)
                 capture(AGENT)
                 return true to "Tapped ${el?.let { "‘${it.shownLabel}’" } ?: "the approved spot"}."
             }
@@ -657,16 +668,26 @@ class CommandExecutor(private val service: AgentService) {
         return ri?.activityInfo?.packageName?.takeIf { it != "android" }
     }
 
+    private suspend fun waitUntil(maxMs: Long, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + maxMs
+        while (System.currentTimeMillis() < end && !condition()) delay(100)
+    }
+
     private suspend fun waitForPackage(pkg: String) {
         val end = System.currentTimeMillis() + 6_000
         while (System.currentTimeMillis() < end && reader.foregroundPackage() != pkg) delay(150)
         settle(maxMs = 3_000, quietMs = 500)
     }
 
-    /** Waits until the screen stops changing (no accessibility events for [quietMs]), at most [maxMs]. */
-    private suspend fun settle(maxMs: Long = 2_500, quietMs: Long = 400) {
+    /**
+     * Waits until the screen stops changing (no accessibility events for [quietMs]), at most [maxMs].
+     * With [since] (the moment of the action), first gives the UI up to [reactMs] to start reacting,
+     * so a slow transition is not mistaken for a quiet screen.
+     */
+    private suspend fun settle(maxMs: Long = 2_500, quietMs: Long = 400, since: Long = 0L, reactMs: Long = 0L) {
         val start = System.currentTimeMillis()
         delay(250)
+        while (service.lastEventAt <= since && System.currentTimeMillis() - start < reactMs) delay(50)
         while (System.currentTimeMillis() - start < maxMs) {
             if (System.currentTimeMillis() - service.lastEventAt >= quietMs) return
             delay(80)
@@ -698,6 +719,9 @@ class CommandExecutor(private val service: AgentService) {
         const val AGENT = "agent"
         const val OWNER = "owner"
         private const val PENDING_TTL_MS = 6 * 60 * 1000L
+        /** How long a tap or key may take before the screen starts to change (slow phones, page loads). */
+        private const val TAP_REACT_MS = 900L
+        private const val KEY_REACT_MS = 1_500L
 
         fun ok(data: JSONObject) = JSONObject().put("ok", true).put("data", data)
 
