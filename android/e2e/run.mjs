@@ -88,18 +88,57 @@ function elementIndex(text, pattern) {
   throw new Error(`no element matching ${pattern} in:\n${text}`);
 }
 
-function uiDump() {
-  adb("shell", "uiautomator dump /sdcard/sonbal-ui.xml >/dev/null");
-  return adb("shell", "cat /sdcard/sonbal-ui.xml");
+/** Runs a device shell command for diagnostics; never throws. */
+function sh(cmd) {
+  try {
+    return adb("shell", cmd);
+  } catch (e) {
+    return `(${cmd}: ${String(e.message).split("\n")[0]})`;
+  }
 }
 
-function tapText(xml, text) {
-  const re = new RegExp(`text="${text}"[^>]*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`);
-  const m = re.exec(xml);
-  if (!m) return false;
-  const [x1, y1, x2, y2] = m.slice(1).map(Number);
+/** Fresh uiautomator dump (a failed dump throws instead of returning an old file). */
+function uiDump() {
+  return adb("shell", "rm -f /sdcard/sonbal-ui.xml; uiautomator dump /sdcard/sonbal-ui.xml >/dev/null 2>&1; cat /sdcard/sonbal-ui.xml");
+}
+
+/** uiautomator XML -> [{ text, "resource-id", package, bounds, ... }] */
+function nodes(xml) {
+  return [...xml.matchAll(/<node ([^>]*?)\/?>/g)].map((m) =>
+    Object.fromEntries([...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]])));
+}
+
+function tapNode(xml, pred) {
+  const n = nodes(xml).find(pred);
+  if (!n?.bounds) return false;
+  const [x1, y1, x2, y2] = n.bounds.match(/\d+/g).map(Number);
   adb("shell", "input", "tap", String(Math.round((x1 + x2) / 2)), String(Math.round((y1 + y2) / 2)));
   return true;
+}
+
+function describeScreen(xml) {
+  return nodes(xml)
+    .filter((n) => n.text || n["content-desc"])
+    .slice(0, 60)
+    .map((n) => `  ${n.package} ${String(n.class).split(".").pop()} "${n.text || n["content-desc"]}" ${n["resource-id"] || ""} ${n.bounds}`)
+    .join("\n");
+}
+
+/** "System UI isn't responding" dialogs are common right after an emulator boots: press Wait. */
+function dismissAnr(xml) {
+  return tapNode(xml, (n) => n["resource-id"] === "android:id/aerr_wait");
+}
+
+/** Prints what the phone is doing into the CI log (artifacts are not always reachable). */
+function diagnostics() {
+  console.log(`---- focus\n${sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")}`);
+  console.log(`---- crash buffer\n${sh("logcat -d -b crash | tail -n 80")}`);
+  console.log(`---- app log\n${sh(`logcat -d -v brief | grep -iE 'sonbal|AndroidRuntime|ActivityTaskManager: (START|Displayed)' | tail -n 150`)}`);
+  try {
+    console.log(`---- screen\n${describeScreen(uiDump())}`);
+  } catch (e) {
+    console.log(`---- screen: ${e.message}`);
+  }
 }
 
 // ------------------------------------------------------------------ steps
@@ -146,8 +185,19 @@ async function pair() {
   const code = new URL(url).pathname.replace("/p/", "");
   const link = `sonbal://pair?s=${encodeURIComponent(FROM_EMULATOR)}&c=${code}`;
   // Pair before the accessibility service is on: uiautomator would suspend it while dumping.
-  adb("shell", `am start -W -a android.intent.action.VIEW -d '${link}' ${APP}`);
-  await until("pairing dialog", async () => tapText(uiDump(), "연결"), 30_000, 1_500);
+  log(`am start ->\n${adb("shell", `am start -W -a android.intent.action.VIEW -d '${link}' ${APP}`)}`);
+  let screen = "";
+  try {
+    await until("pairing dialog", async () => {
+      screen = uiDump();
+      if (dismissAnr(screen)) return false;
+      // The dialog's positive button ("연결"), not the main screen's own "연결" button.
+      return tapNode(screen, (n) => n.package === APP && n["resource-id"] === "android:id/button1" && n.text === "연결");
+    }, 45_000, 1_500);
+  } catch (e) {
+    console.log(`screen while waiting for the dialog:\n${describeScreen(screen)}`);
+    throw e;
+  }
   await until("pairing on the server", async () => (await owner("state")).device, 30_000);
   log("phone paired");
   adb("shell", "settings", "put", "secure", "enabled_accessibility_services", `${APP}/${APP}.agent.AgentService`);
@@ -237,9 +287,18 @@ async function scenario() {
   r = await tool("phone_key", { key: "home" });
   assert.ok(!r.isError, "home");
 
-  // The AI may not operate Sonbal itself.
+  // The AI may not operate Sonbal itself, e.g. flip its own "AI 조작 허용" switch.
+  adb("shell", `am start -W -n ${APP}/.ui.MainActivity`);
+  r = await tool("phone_screen", { screenshot: false });
+  assert.match(r.text, /App: .*\(io\.github\.sgh1101\.sonbal\)/);
+  i = elementIndex(r.text, /^switch /);
+  r = await tool("phone_tap", { element: i });
+  assert.match(r.text, /BLOCKED/);
+  r = await tool("phone_status");
+  assert.match(r.text, /"paused":false/);
+  // Asking for it by name never opens Sonbal (the app list leaves it out).
   r = await tool("phone_open", { app: APP });
-  assert.match(r.text, /BLOCKED|No installed app/);
+  assert.doesNotMatch(r.text, /Opened 손발 \(/);
 
   state = await owner("state");
   log(`activity log:\n${state.logs.slice(0, 15).map((l) => `  ${l.origin} ${l.summary}`).join("\n")}`);
@@ -265,6 +324,7 @@ try {
 } catch (e) {
   failed = true;
   console.error("❌ e2e failed:", e);
+  diagnostics();
   try {
     writeFileSync(join(OUT, "logcat.txt"), adb("logcat", "-d", "-t", "3000"));
     writeFileSync(join(OUT, "ui.xml"), uiDump());

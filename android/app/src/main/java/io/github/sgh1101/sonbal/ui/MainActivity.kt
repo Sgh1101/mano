@@ -55,13 +55,30 @@ class MainActivity : Activity() {
     private lateinit var checklist: LinearLayout
     private lateinit var logText: TextView
     private var pairing = false
+    /** The link waiting in the confirm dialog; kept across rotation so the dialog comes back. */
+    private var pendingLink: PairLink? = null
+    private var pairDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = Settings.get(this)
         ActivityLog.load(this)
         setContentView(buildScreen())
-        handleIntent(intent)
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+        } else {
+            val server = savedInstanceState.getString(STATE_SERVER)
+            val code = savedInstanceState.getString(STATE_CODE)
+            if (server != null && code != null) confirmPair(PairLink(server, code))
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingLink?.let {
+            outState.putString(STATE_SERVER, it.server)
+            outState.putString(STATE_CODE, it.code)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -90,6 +107,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // onSaveInstanceState already ran, so dismissing here does not lose the pending link.
+        pairDialog?.dismiss()
         ui.cancel()
         super.onDestroy()
     }
@@ -340,8 +359,10 @@ class MainActivity : Activity() {
     }
 
     private fun confirmPair(link: PairLink) {
+        pairDialog?.dismiss()
         val replacing = settings.isPaired && settings.serverUrl != link.server
-        AlertDialog.Builder(this)
+        pendingLink = link
+        pairDialog = AlertDialog.Builder(this)
             .setTitle("이 서버와 연결할까요?")
             .setMessage(
                 "${link.host}\n\n이 서버를 통해 AI가 이 폰을 조작하게 돼요. 내가 만든 서버(내 관리 페이지의 QR)가 맞을 때만 연결하세요." +
@@ -349,6 +370,12 @@ class MainActivity : Activity() {
             )
             .setPositiveButton("연결") { _, _ -> pair(link) }
             .setNegativeButton("취소", null)
+            .setOnDismissListener { d ->
+                if (d === pairDialog) {
+                    pendingLink = null
+                    pairDialog = null
+                }
+            }
             .show()
     }
 
@@ -410,4 +437,9 @@ class MainActivity : Activity() {
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    private companion object {
+        const val STATE_SERVER = "pending.server"
+        const val STATE_CODE = "pending.code"
+    }
 }
