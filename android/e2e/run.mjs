@@ -1,0 +1,282 @@
+// End-to-end test on a real Android emulator:
+//   relay server (wrangler dev) <-> Sonbal app (accessibility service) <-> fake shop app
+// The test plays both the AI (MCP tool calls) and the owner (console API).
+//
+//   node android/e2e/run.mjs        # needs adb with one emulator, and the debug APKs built
+//
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import assert from "node:assert/strict";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const PORT = 8787;
+const BASE = `http://127.0.0.1:${PORT}`;
+const FROM_EMULATOR = `http://10.0.2.2:${PORT}`;
+const PASSWORD = "e2e-password-123";
+const APP = "io.github.sgh1101.sonbal";
+const SHOP = "io.github.sgh1101.sonbal.fixture";
+const OUT = process.env.E2E_OUT || join(ROOT, "android", "e2e", "out");
+mkdirSync(OUT, { recursive: true });
+
+let cookie = "";
+let mcpPath = "";
+let rpcId = 1;
+let wrangler;
+
+// ------------------------------------------------------------------ helpers
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...a) => console.log(`[e2e ${new Date().toISOString().slice(11, 19)}]`, ...a);
+
+function adb(...args) {
+  return execFileSync("adb", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).trim();
+}
+
+async function until(what, fn, ms = 60_000, every = 1_000) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try {
+      last = await fn();
+      if (last) return last;
+    } catch (e) {
+      last = e;
+    }
+    await sleep(every);
+  }
+  throw new Error(`timed out waiting for ${what} (last: ${last instanceof Error ? last.message : JSON.stringify(last)})`);
+}
+
+async function owner(path, body) {
+  const opts = { headers: { Cookie: cookie } };
+  if (body !== undefined) {
+    opts.method = "POST";
+    opts.headers["Content-Type"] = "application/json";
+    opts.headers["X-Sonbal"] = "1";
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(`${BASE}/owner/api/${path}`, opts);
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(`owner ${path} -> ${res.status} ${JSON.stringify(json)}`);
+  return json;
+}
+
+/** Calls an MCP tool like an AI client would; returns { text, images, isError }. */
+async function tool(name, args = {}) {
+  const res = await fetch(`${BASE}${mcpPath}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: rpcId++, method: "tools/call", params: { name, arguments: args } }),
+  });
+  const body = await res.json();
+  if (body.error) throw new Error(`${name}: ${JSON.stringify(body.error)}`);
+  const content = body.result.content ?? [];
+  const text = content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
+  const images = content.filter((c) => c.type === "image");
+  log(`${name} ${JSON.stringify(args)} ->\n${text.split("\n").slice(0, 14).join("\n")}${images.length ? `\n(+${images.length} image)` : ""}`);
+  return { text, images, isError: body.result.isError === true };
+}
+
+function elementIndex(text, pattern) {
+  for (const line of text.split("\n")) {
+    const m = /^\[(\d+)\] (.*)$/.exec(line);
+    if (m && pattern.test(m[2])) return Number(m[1]);
+  }
+  throw new Error(`no element matching ${pattern} in:\n${text}`);
+}
+
+function uiDump() {
+  adb("shell", "uiautomator dump /sdcard/sonbal-ui.xml >/dev/null");
+  return adb("shell", "cat /sdcard/sonbal-ui.xml");
+}
+
+function tapText(xml, text) {
+  const re = new RegExp(`text="${text}"[^>]*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`);
+  const m = re.exec(xml);
+  if (!m) return false;
+  const [x1, y1, x2, y2] = m.slice(1).map(Number);
+  adb("shell", "input", "tap", String(Math.round((x1 + x2) / 2)), String(Math.round((y1 + y2) / 2)));
+  return true;
+}
+
+// ------------------------------------------------------------------ steps
+
+async function startServer() {
+  const persist = mkdtempSync(join(tmpdir(), "sonbal-e2e-"));
+  wrangler = spawn(
+    "npx",
+    ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--var", `SETUP_PASSWORD:${PASSWORD}`,
+      "--persist-to", persist, "--log-level", "warn", "--show-interactive-dev-session=false"],
+    { cwd: join(ROOT, "server"), stdio: ["ignore", "inherit", "inherit"], detached: true },
+  );
+  await until("relay server", async () => (await fetch(`${BASE}/api/info`)).ok, 120_000);
+  log("relay server is up");
+}
+
+async function login() {
+  const r = await fetch(`${BASE}/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: `password=${encodeURIComponent(PASSWORD)}`,
+    redirect: "manual",
+  });
+  assert.equal(r.status, 303, "login");
+  cookie = r.headers.get("set-cookie").split(";")[0];
+  const s = await owner("state");
+  mcpPath = new URL(s.agent.mcpUrl).pathname;
+}
+
+async function preparePhone() {
+  adb("wait-for-device");
+  adb("shell", "svc power stayon true");
+  adb("shell", "wm dismiss-keyguard");
+  adb("shell", "settings put global window_animation_scale 0");
+  adb("shell", "settings put global transition_animation_scale 0");
+  adb("shell", "settings put global animator_duration_scale 0");
+  adb("install", "-r", "-g", join(ROOT, "android/app/build/outputs/apk/debug/app-debug.apk"));
+  adb("install", "-r", join(ROOT, "android/fixture/build/outputs/apk/debug/fixture-debug.apk"));
+  log("APKs installed");
+}
+
+async function pair() {
+  const { url } = await owner("pair", {});
+  const code = new URL(url).pathname.replace("/p/", "");
+  const link = `sonbal://pair?s=${encodeURIComponent(FROM_EMULATOR)}&c=${code}`;
+  // Pair before the accessibility service is on: uiautomator would suspend it while dumping.
+  adb("shell", `am start -W -a android.intent.action.VIEW -d '${link}' ${APP}`);
+  await until("pairing dialog", async () => tapText(uiDump(), "연결"), 30_000, 1_500);
+  await until("pairing on the server", async () => (await owner("state")).device, 30_000);
+  log("phone paired");
+  adb("shell", "settings", "put", "secure", "enabled_accessibility_services", `${APP}/${APP}.agent.AgentService`);
+  adb("shell", "settings", "put", "secure", "accessibility_enabled", "1");
+  await until("phone online", async () => (await owner("state")).device?.online, 60_000);
+  log("phone online");
+}
+
+async function scenario() {
+  // Status and app launch.
+  let r = await tool("phone_status");
+  assert.match(r.text, /phone: \{/);
+
+  r = await tool("phone_open", { app: "손발 테스트 가게" });
+  assert.ok(!r.isError, "open shop");
+  assert.match(r.text, /Opened 손발 테스트 가게/);
+
+  // Look at the screen, with a screenshot.
+  r = await tool("phone_screen", {});
+  assert.equal(r.images.length, 1, "screenshot attached");
+  writeFileSync(join(OUT, "shop.jpg"), Buffer.from(r.images[0].data, "base64"));
+  assert.match(r.text, /App: 손발 테스트 가게/);
+
+  // An ordinary button just works.
+  let i = elementIndex(r.text, /^button "장바구니 담기"/);
+  r = await tool("phone_tap", { element: i });
+  assert.ok(!r.isError, "cart tap");
+  assert.match(r.text, /마지막으로 누른 버튼: 장바구니 담기/);
+
+  // The payment button stops and asks the owner.
+  i = elementIndex(r.text, /^button "12,900원 결제하기"/);
+  r = await tool("phone_tap", { element: i });
+  assert.match(r.text, /APPROVAL REQUIRED/);
+  const id = /request_id: ([a-z0-9]+)/.exec(r.text)[1];
+  let state = await owner("state");
+  const req = state.requests.find((q) => q.id === id);
+  assert.equal(req?.status, "pending", "approval is pending");
+  assert.equal(req.category, "payment");
+  assert.ok(req.hasShot, "owner gets a screenshot");
+  const shot = await fetch(`${BASE}/owner/api/requests/${id}/shot`, { headers: { Cookie: cookie } });
+  writeFileSync(join(OUT, "approval.jpg"), Buffer.from(await shot.arrayBuffer()));
+
+  // Nothing happened yet.
+  r = await tool("phone_screen", { screenshot: false });
+  assert.match(r.text, /마지막으로 누른 버튼: 장바구니 담기/);
+
+  // Owner approves on their phone; the spare phone taps it.
+  await owner(`requests/${id}`, { decision: "approve" });
+  r = await tool("wait_for_owner", { request_id: id, timeout_seconds: 20 });
+  assert.match(r.text, /status: done/);
+  r = await tool("phone_screen", { screenshot: false });
+  assert.match(r.text, /마지막으로 누른 버튼: 12,900원 결제하기/);
+
+  // Denied requests do nothing.
+  i = elementIndex(r.text, /^button "12,900원 결제하기"/);
+  r = await tool("phone_tap", { element: i });
+  const denyId = /request_id: ([a-z0-9]+)/.exec(r.text)[1];
+  await owner(`requests/${denyId}`, { decision: "deny" });
+  r = await tool("wait_for_owner", { request_id: denyId, timeout_seconds: 5 });
+  assert.match(r.text, /status: denied/);
+
+  // Typing into a normal field.
+  r = await tool("phone_screen", { screenshot: false });
+  i = elementIndex(r.text, /^input .*hint="검색어 입력"/);
+  r = await tool("phone_type", { element: i, text: "물티슈" });
+  assert.ok(!r.isError, "type search");
+  assert.match(r.text, /input "물티슈"/);
+
+  // Password fields are off-limits.
+  i = elementIndex(r.text, /password/);
+  r = await tool("phone_type", { element: i, text: "hunter2" });
+  assert.match(r.text, /BLOCKED/);
+
+  // Phone calls via links are blocked.
+  r = await tool("phone_open", { url: "tel:01012345678" });
+  assert.match(r.text, /BLOCKED/);
+
+  // Owner pause from the console stops the AI.
+  await owner("pause", { paused: true });
+  r = await tool("phone_tap", { x: 10, y: 10 });
+  assert.match(r.text, /PAUSED/);
+  await owner("pause", { paused: false });
+
+  // Scroll and keys.
+  r = await tool("phone_scroll", { direction: "down" });
+  assert.ok(!r.isError, "scroll");
+  r = await tool("phone_key", { key: "home" });
+  assert.ok(!r.isError, "home");
+
+  // The AI may not operate Sonbal itself.
+  r = await tool("phone_open", { app: APP });
+  assert.match(r.text, /BLOCKED|No installed app/);
+
+  state = await owner("state");
+  log(`activity log:\n${state.logs.slice(0, 15).map((l) => `  ${l.origin} ${l.summary}`).join("\n")}`);
+}
+
+function crashes() {
+  const out = adb("logcat", "-d", "-b", "crash");
+  return out.split("\n").filter((l) => l.includes(APP)).join("\n");
+}
+
+// ------------------------------------------------------------------ main
+
+let failed = false;
+try {
+  await startServer();
+  await login();
+  await preparePhone();
+  await pair();
+  await scenario();
+  const c = crashes();
+  assert.equal(c, "", `app crashed:\n${c}`);
+  log("✅ all end-to-end checks passed");
+} catch (e) {
+  failed = true;
+  console.error("❌ e2e failed:", e);
+  try {
+    writeFileSync(join(OUT, "logcat.txt"), adb("logcat", "-d", "-t", "3000"));
+    writeFileSync(join(OUT, "ui.xml"), uiDump());
+    execFileSync("sh", ["-c", `adb exec-out screencap -p > '${join(OUT, "screen.png")}'`]);
+  } catch (err) {
+    console.error("could not collect diagnostics:", err.message);
+  }
+} finally {
+  if (wrangler) {
+    try {
+      process.kill(-wrangler.pid, "SIGTERM");
+    } catch {}
+  }
+}
+process.exit(failed ? 1 : 0);

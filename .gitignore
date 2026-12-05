@@ -23,3 +23,6 @@ Thumbs.db
 
 # Local verification tooling caches
 tools/.cache/
+
+# Emulator test output
+android/e2e/out/

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">손발</string>
+    <string name="accessibility_label">손발 (AI 비서 손발)</string>
+    <string name="accessibility_summary">AI 비서가 이 폰의 화면을 읽고 대신 누를 수 있게 해요.</string>
+    <string name="accessibility_description">손발은 내가 연결한 AI 비서가 이 공기계를 대신 조작하게 해 주는 앱이에요.\n\n• 화면 내용 읽기: AI가 지금 화면에 무엇이 있는지 알 수 있어요. 비밀번호 칸은 읽지 않고, 주민등록번호·카드번호는 가린 뒤 보내요.\n• 대신 누르기·입력하기: AI가 버튼을 누르고 글자를 입력해요.\n• 스크린샷: AI와 주인에게 화면 사진을 보내요 (안드로이드 11 이상).\n\n결제·주문·송금 버튼, 본인인증 단계는 주인이 자기 폰에서 승인해야만 진행돼요. 비밀번호·PIN은 AI가 절대 입력하지 않아요.\n\n데이터는 내가 만든 서버(내 Cloudflare 계정)로만 전송돼요.</string>
+</resources>

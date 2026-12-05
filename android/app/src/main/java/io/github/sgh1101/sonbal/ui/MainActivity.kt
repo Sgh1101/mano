@@ -1,0 +1,413 @@
+package io.github.sgh1101.sonbal.ui
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.KeyguardManager
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings as AndroidSettings
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import io.github.sgh1101.sonbal.BuildConfig
+import io.github.sgh1101.sonbal.agent.AgentService
+import io.github.sgh1101.sonbal.core.ActivityLog
+import io.github.sgh1101.sonbal.core.AgentState
+import io.github.sgh1101.sonbal.core.AgentState.Link
+import io.github.sgh1101.sonbal.core.PairLink
+import io.github.sgh1101.sonbal.core.Settings
+import io.github.sgh1101.sonbal.net.PairingClient
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/**
+ * The only screen: pair with the relay, walk through the one-time phone setup,
+ * choose safety rules and see what the AI did.
+ */
+class MainActivity : Activity() {
+    private val ui = MainScope()
+    private val watchers = mutableListOf<Job>()
+    private lateinit var settings: Settings
+
+    private lateinit var statusDot: View
+    private lateinit var statusTitle: TextView
+    private lateinit var statusDetail: TextView
+    private lateinit var lastAction: TextView
+    private lateinit var pauseSwitch: Switch
+    private var syncingSwitch = false
+    private lateinit var pairingBox: LinearLayout
+    private lateinit var checklist: LinearLayout
+    private lateinit var logText: TextView
+    private var pairing = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        settings = Settings.get(this)
+        ActivityLog.load(this)
+        setContentView(buildScreen())
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        watchers += ui.launch { AgentState.status.collect { renderStatus() } }
+        watchers += ui.launch { ActivityLog.entries.collect { renderLog(it) } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        renderStatus()
+        renderPairing()
+        renderChecklist()
+    }
+
+    override fun onStop() {
+        watchers.forEach { it.cancel() }
+        watchers.clear()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        ui.cancel()
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ layout
+
+    private fun buildScreen(): View {
+        val content = column(16).apply { setBackgroundColor(Palette.bg) }
+
+        content.addView(text("손발 🤲", 28f, Palette.ink, bold = true))
+        content.addView(muted("이 폰을 AI 비서의 손발로 써요. 결제·본인인증은 주인이 승인해야만 진행돼요.").apply {
+            setPadding(0, dp(4), 0, dp(16))
+        })
+
+        // Status
+        content.addView(card().apply {
+            val head = row()
+            statusDot = dot(Palette.gray)
+            statusTitle = text("", 18f, Palette.ink, bold = true)
+            head.addView(statusDot)
+            head.addView(statusTitle)
+            addView(head)
+            statusDetail = muted("").apply { setPadding(0, dp(6), 0, 0) }
+            addView(statusDetail)
+            lastAction = muted("").apply { setPadding(0, dp(4), 0, 0) }
+            addView(lastAction)
+            val pauseRow = switchRow("AI 조작 허용", "끄면 AI 명령을 모두 거절해요 (알림에서도 바꿀 수 있어요)", !settings.paused) { allowed ->
+                if (syncingSwitch) return@switchRow
+                settings.paused = !allowed
+                ActivityLog.add(this@MainActivity, "주인", if (allowed) "앱에서 AI 다시 허용" else "앱에서 AI 일시정지")
+                AgentService.instance?.onLocalPauseChanged()
+            }
+            pauseSwitch = pauseRow.getChildAt(pauseRow.childCount - 1) as Switch
+            addView(pauseRow)
+        })
+
+        // Pairing
+        pairingBox = card()
+        content.addView(pairingBox)
+
+        // Checklist
+        checklist = card()
+        content.addView(checklist)
+
+        // Safety
+        content.addView(card().apply {
+            addView(title("안전 장치"))
+            addView(text("🔒 결제·주문·송금 버튼 → 주인 승인 (항상)", 14f))
+            addView(text("🔒 본인인증·인증번호 → 주인 승인 (항상)", 14f))
+            addView(text("🔒 비밀번호·PIN 입력 → AI는 절대 못 해요 (항상)", 14f))
+            addView(text("🔒 전화·문자 링크, 손발 앱 자신 → 차단 (항상)", 14f).apply { setPadding(0, 0, 0, dp(6)) })
+            addView(switchRow("금융·인증 앱 안에서는 모두 승인", "은행·페이·카드·증권·PASS 앱 속 모든 조작", settings.sensitiveApps) {
+                settings.sensitiveApps = it
+            })
+            addView(switchRow("탈퇴·해지·초기화 → 승인", null, settings.destructive) { settings.destructive = it })
+            addView(switchRow("충전 중에는 항상 깨어 있기", "명령이 바로 도착해요. 공기계는 충전기에 꽂아 두세요.", settings.stayAwakeCharging) {
+                settings.stayAwakeCharging = it
+                AgentService.instance?.onSettingsChanged()
+            })
+            addView(text("내 규칙: 이 단어가 들어간 버튼은 항상 승인받기", 14f, bold = true).apply { setPadding(0, dp(10), 0, 0) })
+            val custom = input("한 줄에 하나씩 (예: 예약하기)", multiLine = true).apply {
+                setText(settings.customKeywords.joinToString("\n"))
+            }
+            addView(custom)
+            addView(button("저장") {
+                settings.customKeywords = custom.text.toString().lines()
+                toast("저장했어요 (${settings.customKeywords.size}개)")
+            })
+        })
+
+        // Activity log
+        content.addView(card().apply {
+            addView(title("최근 활동 (이 폰에만 저장)"))
+            logText = text("", 12f, Palette.muted).apply { typeface = Typeface.MONOSPACE }
+            addView(logText)
+            addView(button("기록 지우기") { ActivityLog.clear(this@MainActivity) })
+        })
+
+        content.addView(muted("손발 ${BuildConfig.VERSION_NAME} · 오픈소스 (MIT) · github.com/Sgh1101/sonbal").apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(24))
+        })
+
+        return ScrollView(this).apply {
+            setBackgroundColor(Palette.bg)
+            fitsSystemWindows = true
+            isFillViewport = true
+            addView(content)
+        }
+    }
+
+    // ------------------------------------------------------------------ rendering
+
+    private fun renderStatus() {
+        if (!::statusTitle.isInitialized) return
+        val st = AgentState.status.value
+        if (pauseSwitch.isChecked == st.localPaused) {
+            syncingSwitch = true
+            pauseSwitch.isChecked = !st.localPaused
+            syncingSwitch = false
+        }
+        val serviceOn = AgentService.instance != null
+        val paired = settings.isPaired
+        val (color, title, detail) = when {
+            !paired -> Triple(Palette.gray, "연결이 필요해요", "아래 '서버와 연결'을 먼저 해 주세요.")
+            !serviceOn -> Triple(Palette.amber, "접근성 권한을 켜 주세요", "준비 체크리스트의 첫 항목을 눌러요.")
+            st.link == Link.REJECTED -> Triple(Palette.red, "다시 연결해 주세요", st.detail)
+            st.localPaused -> Triple(Palette.blue, "AI 일시정지됨 (이 폰)", "위 스위치나 알림에서 다시 허용할 수 있어요.")
+            st.consolePaused -> Triple(Palette.blue, "AI 일시정지됨 (관리 페이지)", "관리 페이지에서 다시 허용할 수 있어요.")
+            st.link == Link.CONNECTED -> Triple(Palette.green, "연결됨 · AI 대기 중", "서버: ${st.detail}")
+            else -> Triple(Palette.amber, "연결 중…", st.detail)
+        }
+        (statusDot.background as? android.graphics.drawable.GradientDrawable)?.setColor(color)
+        statusTitle.text = title
+        statusDetail.text = detail
+        lastAction.text = if (st.lastAction.isNotEmpty()) "마지막: ${st.lastAction}" else ""
+        lastAction.visibility = if (st.lastAction.isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun renderPairing() {
+        val box = pairingBox
+        box.removeAllViews()
+        box.addView(title("서버와 연결"))
+        val paired = settings.isPaired
+        if (paired) {
+            box.addView(text("✅ ${PairLink.hostOf(settings.serverUrl)} 에 연결돼 있어요", 14f))
+            box.addView(muted("관리 페이지: ${settings.serverUrl}/app"))
+        } else {
+            box.addView(text("① 집 서버 관리 페이지(…workers.dev/app)에서 ‘공기계 연결 QR’을 만들어요.\n② 이 폰 카메라로 QR을 찍고 ‘손발 앱에서 연결하기’를 눌러요.", 14f))
+            box.addView(muted("카메라가 안 되면 연결 링크를 복사해서 아래에 붙여넣어도 돼요."))
+        }
+        val field = input("sonbal://pair?… 또는 https://…/p/…")
+        val buttons = row()
+        buttons.addView(button("붙여넣기") {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+            field.setText(clip)
+        })
+        buttons.addView(button(if (paired) "이 링크로 다시 연결" else "연결", primary = true) { startPairing(field.text.toString()) })
+        if (paired) {
+            val reveal = button("다른 링크로 다시 연결") { v ->
+                v.visibility = View.GONE
+                field.visibility = View.VISIBLE
+                buttons.visibility = View.VISIBLE
+            }
+            field.visibility = View.GONE
+            buttons.visibility = View.GONE
+            box.addView(reveal)
+            box.addView(button("연결 해제") { confirmUnpair() })
+        }
+        box.addView(field)
+        box.addView(buttons)
+    }
+
+    private fun renderChecklist() {
+        val box = checklist
+        box.removeAllViews()
+        box.addView(title("준비 체크리스트 (처음 한 번)"))
+
+        val serviceEnabled = isServiceEnabled()
+        val serviceRunning = AgentService.instance != null
+        box.addView(item(
+            ok = serviceEnabled && serviceRunning,
+            title = "접근성 서비스 켜기",
+            sub = when {
+                serviceEnabled && !serviceRunning -> "켜져 있지만 멈춰 있어요. 껐다가 다시 켜 주세요."
+                serviceEnabled -> "화면 읽기·대신 누르기가 켜져 있어요."
+                else -> "설정 → 접근성 → 설치된 앱(설치된 서비스) → 손발 → 사용. 회색으로 막혀 있으면 ‘앱 정보 열기’ → ⋮ → 제한된 설정 허용."
+            },
+            actions = listOf(
+                "접근성 설정 열기" to { openScreen(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                "앱 정보 열기" to { openScreen(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
+            ).takeIf { !(serviceEnabled && serviceRunning) }.orEmpty(),
+        ))
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            box.addView(item(granted, "알림 허용", "연결 상태와 ‘AI 일시정지’ 버튼을 알림으로 보여줘요.",
+                listOf("허용하기" to { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1) }).takeIf { !granted }.orEmpty()))
+        }
+
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val unrestricted = pm.isIgnoringBatteryOptimizations(packageName)
+        box.addView(item(unrestricted, "배터리 최적화에서 제외", "꺼져 있으면 폰이 잠들 때 연결이 끊길 수 있어요. 삼성은 ‘절전 예외 앱’에도 추가해 주세요.",
+            listOf("제외하기" to {
+                    openScreen(Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            }).takeIf { !unrestricted }.orEmpty()))
+
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        val secure = km.isDeviceSecure
+        box.addView(item(!secure, "화면 잠금: 없음 또는 스와이프",
+            if (secure) "PIN·패턴·비밀번호 잠금이 있으면 AI가 화면을 열 수 없어요. 공기계 전용이라면 잠금을 ‘없음’이나 ‘스와이프’로 바꿔 주세요."
+            else "AI가 화면을 켜고 바로 쓸 수 있어요.",
+            listOf("잠금 설정 열기" to { openScreen(Intent(AndroidSettings.ACTION_SECURITY_SETTINGS)) }).takeIf { secure }.orEmpty(), warnOnly = true))
+
+        val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        val charging = bm.isCharging
+        box.addView(item(charging, "충전기에 꽂아 두기", if (charging) "충전 중이에요." else "공기계는 늘 충전기에 꽂아 두는 게 좋아요.", emptyList(), warnOnly = true))
+
+        if (Build.VERSION.SDK_INT < 30) {
+            box.addView(item(false, "스크린샷", "안드로이드 11 이상에서만 AI에게 화면 사진을 보낼 수 있어요. 지금은 화면 목록(글자)만 보내요.", emptyList(), warnOnly = true))
+        }
+    }
+
+    private fun item(ok: Boolean, title: String, sub: String, actions: List<Pair<String, () -> Unit>>, warnOnly: Boolean = false): View {
+        val c = column().apply { setPadding(0, dp(6), 0, dp(8)) }
+        val mark = when {
+            ok -> "✅"
+            warnOnly -> "⚠️"
+            else -> "⬜"
+        }
+        c.addView(text("$mark  $title", 15f, Palette.ink, bold = !ok))
+        c.addView(muted(sub).apply { setPadding(dp(28), dp(2), 0, 0) })
+        if (actions.isNotEmpty()) {
+            val r = row().apply { setPadding(dp(28), 0, 0, 0) }
+            actions.forEach { (label, fn) -> r.addView(button(label) { fn() }) }
+            c.addView(r)
+        }
+        return c
+    }
+
+    private fun renderLog(entries: List<ActivityLog.Entry>) {
+        if (!::logText.isInitialized) return
+        logText.text = if (entries.isEmpty()) "아직 활동이 없어요." else entries.take(40).joinToString("\n") { ActivityLog.format(it) }
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    private fun handleIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "sonbal") return
+        val link = PairLink.fromDeepLink(data.toString())
+        intent.data = null
+        if (link == null) {
+            toast("연결 링크가 올바르지 않아요. QR을 다시 만들어 주세요.")
+            return
+        }
+        confirmPair(link)
+    }
+
+    private fun startPairing(raw: String) {
+        val link = PairLink.parse(raw)
+        if (link == null) {
+            toast("연결 링크를 알아볼 수 없어요. sonbal://pair?… 또는 https://…/p/… 형태여야 해요.")
+            return
+        }
+        confirmPair(link)
+    }
+
+    private fun confirmPair(link: PairLink) {
+        val replacing = settings.isPaired && settings.serverUrl != link.server
+        AlertDialog.Builder(this)
+            .setTitle("이 서버와 연결할까요?")
+            .setMessage(
+                "${link.host}\n\n이 서버를 통해 AI가 이 폰을 조작하게 돼요. 내가 만든 서버(내 관리 페이지의 QR)가 맞을 때만 연결하세요." +
+                    if (replacing) "\n\n지금 연결된 ${PairLink.hostOf(settings.serverUrl)} 연결은 끊어져요." else "",
+            )
+            .setPositiveButton("연결") { _, _ -> pair(link) }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun pair(link: PairLink) {
+        if (pairing) return
+        pairing = true
+        toast("연결하는 중…")
+        ui.launch {
+            when (val r = PairingClient.pair(link)) {
+                is PairingClient.Result.Paired -> {
+                    settings.savePairing(link.server, r.token, r.deviceId)
+                    ActivityLog.add(this@MainActivity, "주인", "${link.host} 에 연결")
+                    AgentService.instance?.onPairingChanged()
+                    toast("연결됐어요! 접근성 권한까지 켜면 끝이에요.")
+                }
+                is PairingClient.Result.Failed -> {
+                    AlertDialog.Builder(this@MainActivity).setTitle("연결 실패").setMessage(r.message).setPositiveButton("확인", null).show()
+                }
+            }
+            pairing = false
+            renderPairing()
+            renderStatus()
+            renderChecklist()
+        }
+    }
+
+    private fun confirmUnpair() {
+        AlertDialog.Builder(this)
+            .setTitle("연결을 해제할까요?")
+            .setMessage("AI가 더 이상 이 폰을 쓸 수 없어요. 다시 쓰려면 관리 페이지에서 QR을 새로 만들어야 해요.")
+            .setPositiveButton("해제") { _, _ ->
+                settings.clearPairing()
+                ActivityLog.add(this, "주인", "앱에서 연결 해제")
+                AgentService.instance?.onPairingChanged()
+                renderPairing()
+                renderStatus()
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun isServiceEnabled(): Boolean {
+        val enabled = AndroidSettings.Secure.getString(contentResolver, AndroidSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val me = ComponentName(this, AgentService::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        renderChecklist()
+    }
+
+    private fun openScreen(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            runCatching { startActivity(Intent(AndroidSettings.ACTION_SETTINGS)) }
+        }
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+}
