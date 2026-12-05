@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#f4f4f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0d14" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="손발">
   <title>손발 관리</title>
@@ -13,78 +14,106 @@
   <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
+  <svg width="0" height="0" class="hidden" aria-hidden="true">
+    <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
+  </svg>
+
   <header class="top">
-    <span class="logo">손발 🤲</span>
+    <a class="brand" href="/app"><img src="/icons/icon.svg" alt="">손발</a>
     <span id="topStatus" class="pill">불러오는 중…</span>
     <span class="spacer"></span>
-    <a href="/logout">로그아웃</a>
+    <a class="ghost-link" href="/logout">로그아웃</a>
   </header>
 
   <main>
     <!-- First-run guide -->
-    <section id="onboarding" class="card hidden">
-      <h2>처음 한 번만 세팅해요 (3~5분)</h2>
+    <section id="onboarding" class="card onboarding hidden">
+      <div class="card-head">
+        <span class="icon-badge"><svg><use href="#i-spark"/></svg></span>
+        <div class="titles"><span class="eyebrow">시작하기 · 3~5분</span><h2>처음 한 번만 세팅해요</h2></div>
+      </div>
       <ol class="steps">
         <li><b>공기계 연결</b> — 아래 <a href="#pairCard">폰 연결</a>에서 QR을 만들고, 공기계 카메라로 찍어 앱을 설치·연결하세요.</li>
         <li><b>AI 연결</b> — <a href="#aiCard">AI 연결</a>의 주소를 Claude·ChatGPT 같은 AI에 커넥터로 추가하세요.</li>
-        <li><b>승인 알림</b> — 내 폰에서 이 페이지를 열고 <a href="#notifyCard">알림 받기</a>를 켜세요. 결제·본인인증 직전에 여기로 물어봐요.</li>
+        <li><b>승인 알림</b> — 평소 쓰는 내 폰에서 이 페이지를 열고 <a href="#notifyCard">알림 받기</a>를 켜세요.</li>
       </ol>
     </section>
 
     <!-- Status -->
-    <section class="card">
-      <div class="row">
-        <h2 class="grow">공기계 상태</h2>
-        <label class="switch"><input type="checkbox" id="pauseToggle"> AI 일시정지</label>
+    <section class="card hero" id="hero">
+      <div class="hero-main">
+        <div class="hero-orb"><span></span></div>
+        <div class="grow">
+          <p class="hero-title" id="heroTitle">불러오는 중…</p>
+          <p class="hero-sub" id="heroSub">공기계 상태를 확인하고 있어요</p>
+        </div>
       </div>
       <div class="status-grid" id="statusGrid"></div>
+      <div class="toggle-row">
+        <div class="grow"><b>AI 일시정지</b><span>켜면 AI의 모든 명령을 거절해요</span></div>
+        <label class="switch" aria-label="AI 일시정지"><input type="checkbox" id="pauseToggle"></label>
+      </div>
       <p id="pauseNote" class="muted hidden"></p>
     </section>
 
     <!-- Requests -->
     <section class="card" id="requestsCard">
-      <h2>승인 요청 · AI 질문</h2>
-      <div id="requests"><p class="muted">아직 요청이 없어요.</p></div>
+      <div class="card-head">
+        <span class="icon-badge warn"><svg><use href="#i-shield"/></svg></span>
+        <div class="titles"><h2>승인 요청 · AI 질문</h2><p>결제·본인인증 직전에 AI가 멈추고 여기서 물어봐요</p></div>
+      </div>
+      <div id="requests"></div>
     </section>
 
     <!-- Live control -->
     <section class="card" id="liveCard">
-      <div class="row">
-        <h2 class="grow">실시간 화면 · 직접 조작</h2>
-        <label class="switch"><input type="checkbox" id="liveAuto"> 자동 새로고침</label>
+      <div class="card-head">
+        <span class="icon-badge"><svg><use href="#i-phone"/></svg></span>
+        <div class="titles"><h2>실시간 화면</h2><p>화면을 누르면 공기계의 그 자리를 탭해요</p></div>
+        <label class="switch calm"><input type="checkbox" id="liveAuto">자동</label>
       </div>
-      <p class="muted">본인인증 번호나 비밀번호처럼 AI가 하면 안 되는 건 여기서 직접 눌러서 입력하세요. 화면을 누르면 그 자리를 탭해요.</p>
       <div class="live">
         <div class="screen-wrap" id="screenWrap">
           <img id="screen" class="screen" alt="공기계 화면">
         </div>
         <p id="screenInfo" class="muted tc"></p>
         <div class="keys">
-          <button id="btnRefresh">🔄 화면 보기</button>
-          <button data-key="back">◀ 뒤로</button>
-          <button data-key="home">● 홈</button>
-          <button data-key="recents">▦ 최근 앱</button>
-          <button data-scroll="down">⬇ 아래로</button>
-          <button data-scroll="up">⬆ 위로</button>
+          <button id="btnRefresh" class="primary"><svg><use href="#i-refresh"/></svg>화면 보기</button>
+          <button data-key="back">뒤로</button>
+          <button data-key="home">홈</button>
+          <button data-key="recents">최근 앱</button>
+          <button data-scroll="up">스크롤 ↑</button>
+          <button data-scroll="down">스크롤 ↓</button>
+          <button data-key="enter">엔터</button>
         </div>
-        <div class="row">
-          <input type="text" id="typeText" class="grow" placeholder="입력할 글자 (먼저 입력칸을 탭하세요)" autocomplete="off">
+        <div class="typebar">
+          <input type="text" id="typeText" placeholder="입력할 글자 (먼저 입력칸을 탭)" autocomplete="off">
           <button id="btnType">입력</button>
-          <button data-key="enter">↵ 엔터</button>
         </div>
+        <p class="muted tc">인증번호·비밀번호처럼 AI가 하면 안 되는 건 여기서 직접 입력하세요.</p>
       </div>
     </section>
 
     <!-- Pairing -->
     <section class="card" id="pairCard">
-      <h2>폰 연결</h2>
+      <div class="card-head">
+        <span class="icon-badge"><svg><use href="#i-qr"/></svg></span>
+        <div class="titles"><h2>폰 연결</h2><p>공기계 카메라로 QR을 찍으면 설치부터 연결까지 안내해요</p></div>
+      </div>
       <div id="pairedInfo"></div>
       <ol class="steps">
         <li>아래 버튼으로 연결 QR을 만들어요 (10분 유효, 한 번만 사용).</li>
         <li><b>공기계</b> 카메라로 QR을 찍으면 안내 페이지가 열려요 → 앱 설치 → <b>앱에서 연결하기</b>.</li>
         <li>앱 안내대로 <b>접근성 권한</b>을 켜면 끝!</li>
       </ol>
-      <p><button class="primary" id="btnPair">연결 QR 만들기</button> <button class="bad hidden" id="btnUnpair">연결 해제</button></p>
+      <div class="row mt"><button class="primary" id="btnPair">연결 QR 만들기</button><button class="bad hidden" id="btnUnpair">연결 해제</button></div>
       <div id="pairBox" class="hidden">
         <div class="qr"><img id="pairQr" alt="연결 QR"></div>
         <p class="muted tc" id="pairTimer"></p>
@@ -94,9 +123,12 @@
 
     <!-- AI connection -->
     <section class="card" id="aiCard">
-      <h2>AI 연결 (MCP)</h2>
-      <p>이 주소를 AI 앱의 <b>커넥터 / MCP 서버</b>로 추가하면 AI가 공기계를 쓸 수 있어요. <b>비밀번호처럼 다루세요</b> — 주소를 아는 사람은 누구나 공기계를 조작할 수 있어요 (결제·본인인증은 여전히 승인 필요).</p>
-      <div class="copy"><input id="mcpUrl" readonly><button data-copy="mcpUrl">복사</button></div>
+      <div class="card-head">
+        <span class="icon-badge"><svg><use href="#i-spark"/></svg></span>
+        <div class="titles"><h2>AI 연결</h2><p>MCP 커넥터 주소 하나로 Claude·ChatGPT 등에 연결해요</p></div>
+      </div>
+      <div class="copy"><input id="mcpUrl" readonly><button data-copy="mcpUrl" class="primary">복사</button></div>
+      <p class="callout info">이 주소는 <b>비밀번호처럼</b> 다루세요. 주소를 아는 사람은 공기계를 조작할 수 있어요 (결제·본인인증은 여전히 승인 필요).</p>
       <details>
         <summary>Claude / ChatGPT / 기타 AI에 추가하는 법</summary>
         <ol class="steps">
@@ -107,34 +139,40 @@
         </ol>
         <p class="muted">메뉴 이름은 앱 버전에 따라 조금 다를 수 있어요.</p>
       </details>
-      <p><button class="bad small" id="btnRotate">주소 새로 만들기 (기존 주소 끊기)</button></p>
+      <div class="row mt"><button class="bad small" id="btnRotate">주소 새로 만들기 (기존 주소 끊기)</button></div>
     </section>
 
     <!-- Notifications -->
     <section class="card" id="notifyCard">
-      <h2>내 폰으로 승인 알림 받기</h2>
-      <p>결제·본인인증 직전이나 AI가 질문할 때 이 기기로 알림이 와요. <b>평소 쓰는 내 폰</b>에서 켜 두세요.</p>
-      <p id="iosHint" class="muted hidden">아이폰은 Safari 공유 버튼 → <b>홈 화면에 추가</b> 후, 홈 화면의 손발 아이콘으로 열어야 알림을 켤 수 있어요 (iOS 16.4+).</p>
-      <p class="row"><button class="primary" id="btnPush">이 기기에서 알림 받기</button> <button id="btnPushTest">테스트 알림</button></p>
+      <div class="card-head">
+        <span class="icon-badge"><svg><use href="#i-bell"/></svg></span>
+        <div class="titles"><h2>승인 알림</h2><p>결제·본인인증 직전이나 AI가 질문할 때 내 폰으로 알려 줘요</p></div>
+      </div>
+      <p id="iosHint" class="callout info hidden">아이폰은 Safari 공유 버튼 → <b>홈 화면에 추가</b> 후, 홈 화면의 손발 아이콘으로 열어야 알림을 켤 수 있어요 (iOS 16.4+).</p>
+      <div class="row"><button class="primary" id="btnPush">이 기기에서 알림 받기</button><button id="btnPushTest">테스트 알림</button></div>
       <p id="pushInfo" class="muted"></p>
+      <hr class="divider">
       <h3>다른 기기에서 이 페이지 열기</h3>
-      <p class="muted">PC에서 세팅 중이라면, 내 폰 카메라로 이 QR을 찍어 바로 로그인하세요 (5분 유효).</p>
-      <p><button id="btnLoginQr">로그인 QR 만들기</button></p>
+      <p class="muted">PC에서 세팅 중이라면 내 폰 카메라로 QR을 찍어 바로 로그인하세요 (5분 유효).</p>
+      <div class="row"><button id="btnLoginQr">로그인 QR 만들기</button></div>
       <div id="loginBox" class="hidden"><div class="qr"><img id="loginQr" alt="로그인 QR"></div></div>
       <details>
         <summary>고급: ntfy 앱으로도 받기 (선택)</summary>
         <p class="muted">ntfy 앱(무료)에서 아래 토픽을 구독하면 알림이 와요. 내용은 "확인할 요청이 있어요"만 보내요.</p>
-        <div class="row"><input type="text" id="ntfyTopic" class="grow" placeholder="비워두면 끔"><button id="btnNtfyGen">랜덤</button><button id="btnNtfySave">저장</button></div>
+        <div class="row"><input type="text" id="ntfyTopic" class="grow" placeholder="비워두면 끔"><button id="btnNtfyGen">랜덤</button><button id="btnNtfySave" class="primary">저장</button></div>
       </details>
     </section>
 
     <!-- Log -->
     <section class="card">
-      <h2>최근 활동</h2>
+      <div class="card-head">
+        <span class="icon-badge"><svg><use href="#i-list"/></svg></span>
+        <div class="titles"><h2>최근 활동</h2><p>AI와 내가 한 일이 시간순으로 남아요</p></div>
+      </div>
       <div id="log" class="log"></div>
     </section>
 
-    <p class="muted tc"><small id="version"></small> · <a href="https://github.com/Sgh1101/sonbal" target="_blank" rel="noreferrer">GitHub</a></p>
+    <p class="foot"><span id="version"></span> · <a href="https://github.com/Sgh1101/sonbal" target="_blank" rel="noreferrer">GitHub</a></p>
   </main>
 
   <script src="/assets/app.js"></script>

@@ -69,12 +69,12 @@
   }
 
   const CATEGORY = {
-    payment: "💳 결제",
-    identity: "🪪 본인인증",
-    sensitive_app: "🏦 금융·인증 앱",
-    destructive: "⚠️ 탈퇴·해지",
-    custom: "📌 내 규칙",
-    question: "💬 AI 질문",
+    payment: "결제",
+    identity: "본인인증",
+    sensitive_app: "금융·인증 앱",
+    destructive: "탈퇴·해지",
+    custom: "내 규칙",
+    question: "AI 질문",
   };
   const STATUS = {
     pending: ["대기 중", "warn"],
@@ -102,6 +102,17 @@
     top.className = "pill " + pillClass;
     top.replaceChildren(el("span", { class: "dot" }), pillText);
 
+    const pending = (s.requests || []).filter((r) => r.status === "pending").length;
+    let heroTitle, heroSub;
+    if (!dev) [heroTitle, heroSub] = ["공기계를 연결해 주세요", "아래 '폰 연결'에서 QR을 만들면 3분이면 끝나요"];
+    else if (!dev.online) [heroTitle, heroSub] = ["공기계가 오프라인이에요", "마지막 연결 " + ago(dev.lastSeen) + " · 전원과 와이파이를 확인해 주세요"];
+    else if (s.paused.owner || s.paused.phone) [heroTitle, heroSub] = ["AI가 쉬고 있어요", "일시정지 중에는 AI의 모든 명령을 거절해요"];
+    else if (pending) [heroTitle, heroSub] = ["승인을 기다리고 있어요", "확인할 요청 " + pending + "건 · 아래에서 승인하거나 거절하세요"];
+    else [heroTitle, heroSub] = ["AI가 일할 준비가 됐어요", "결제·본인인증 직전에는 꼭 멈추고 물어볼게요"];
+    $("hero").className = "card hero " + (pending && pillClass === "ok" ? "warn" : pillClass);
+    $("heroTitle").textContent = heroTitle;
+    $("heroSub").textContent = heroSub;
+
     const stat = (label, value) => grid.append(el("div", { class: "stat" }, el("b", { text: label }), value));
     if (!dev) {
       stat("폰", "아직 연결된 공기계가 없어요");
@@ -111,7 +122,7 @@
       stat("연결", dev.online ? "온라인" : "오프라인 · " + ago(dev.lastSeen));
       const ph = s.phone || {};
       if (ph.app) stat("지금 화면", ph.app.label || ph.app.pkg || "-");
-      if (typeof ph.battery === "number") stat("배터리", ph.battery + "%" + (ph.charging ? " ⚡충전 중" : ""));
+      if (typeof ph.battery === "number") stat("배터리", ph.battery + "%" + (ph.charging ? " · 충전 중" : ""));
       if (info.android) stat("안드로이드", info.android + (info.app ? " · 앱 " + info.app : ""));
     }
     $("pauseToggle").checked = !!s.paused.owner;
@@ -129,7 +140,11 @@
     box.replaceChildren();
     const reqs = state.requests || [];
     if (!reqs.length) {
-      box.append(el("p", { class: "muted", text: "아직 요청이 없어요. AI가 결제·본인인증 직전에 멈추면 여기에 떠요." }));
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      use.setAttribute("href", "#i-inbox");
+      svg.append(use);
+      box.append(el("div", { class: "empty" }, svg, "아직 요청이 없어요. AI가 결제·본인인증 직전에 멈추면 여기에 떠요."));
       return;
     }
     for (const r of reqs.slice(0, 12)) box.append(renderRequest(r));
@@ -171,10 +186,10 @@
         el(
           "div",
           { class: "actions" },
-          el("button", { class: "ok", text: "✅ 승인", onclick: () => decide(r.id, "approve") }),
-          el("button", { class: "bad", text: "✋ 거절", onclick: () => decide(r.id, "deny") }),
+          el("button", { class: "ok", text: "승인", onclick: () => decide(r.id, "approve") }),
+          el("button", { class: "bad", text: "거절", onclick: () => decide(r.id, "deny") }),
           el("button", {
-            text: "🖐 직접 할게요",
+            text: "직접 할게요",
             onclick: () => {
               decide(r.id, "deny", "", true);
               $("liveCard").scrollIntoView({ behavior: "smooth" });

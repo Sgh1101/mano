@@ -2,8 +2,9 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f4f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0d14" media="(prefers-color-scheme: dark)">
   <title>손발 로그인</title>
   <link rel="icon" href="/icons/icon.svg">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -11,12 +12,12 @@
 </head>
 <body class="center">
   <main class="card narrow">
-    <h1>손발 🤲</h1>
-    <p class="muted">AI 비서가 집에 있는 공기계를 대신 조작해요. 결제·본인인증은 내 폰으로 승인해야 진행돼요.</p>
+    <div class="mark"><img src="/icons/icon.svg" alt=""><span>손발</span></div>
+    <h1>다시 오셨네요</h1>
+    <p class="lead">AI 비서가 집에 있는 공기계를 대신 조작해요. 결제·본인인증은 내 폰으로 승인해야만 진행돼요.</p>
 
     <div id="notConfigured" class="hidden">
-      <h2>비밀번호를 먼저 정해 주세요</h2>
-      <p>서버에 <code>SETUP_PASSWORD</code>가 아직 없어요. 둘 중 하나로 설정한 뒤 새로고침하세요.</p>
+      <p class="callout">서버에 <code>SETUP_PASSWORD</code>가 아직 없어요. 아래 중 하나로 정한 뒤 새로고침하세요.</p>
       <ol class="steps">
         <li>Cloudflare 대시보드 → Workers &amp; Pages → <b>sonbal</b> → Settings → Variables and Secrets → <b>Add</b> → 이름 <code>SETUP_PASSWORD</code>, 종류 Secret, 값은 12자 이상</li>
         <li>또는 터미널: <code>npx wrangler secret put SETUP_PASSWORD</code></li>
@@ -27,7 +28,7 @@
       <label for="pw">관리 비밀번호</label>
       <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
       <p id="error" class="err hidden"></p>
-      <p><button class="primary big" type="submit">로그인</button></p>
+      <button class="primary big mt" type="submit">로그인</button>
     </form>
   </main>
   <script src="/assets/login.js"></script>
