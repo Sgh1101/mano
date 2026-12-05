@@ -329,7 +329,7 @@ export class Hub extends DurableObject<Env> {
   /** Sends one command to the phone and waits for its reply. */
   private async command(action: string, args: Json, origin: Origin, timeoutMs = 20000): Promise<PhoneResult> {
     if (origin === "agent" && this.ownerPaused() && action !== "status") {
-      return { ok: false, code: "PAUSED", error: "The owner paused AI control from the Sonbal console. Wait until they resume it." };
+      return { ok: false, code: "PAUSED", error: "The owner paused AI control from the Mano console. Wait until they resume it." };
     }
     const ws = this.deviceWs();
     if (!ws) {
@@ -338,9 +338,9 @@ export class Hub extends DurableObject<Env> {
         ? {
             ok: false,
             code: "OFFLINE",
-            error: `The phone is not connected (last seen ${this.ago(dev.lastSeen)}). It needs power, Wi-Fi and the Sonbal accessibility service turned on.`,
+            error: `The phone is not connected (last seen ${this.ago(dev.lastSeen)}). It needs power, Wi-Fi and the Mano accessibility service turned on.`,
           }
-        : { ok: false, code: "OFFLINE", error: "No phone is paired yet. The owner has to pair one from the Sonbal console." };
+        : { ok: false, code: "OFFLINE", error: "No phone is paired yet. The owner has to pair one from the Mano console." };
       return result;
     }
     const id = crypto.randomUUID();
@@ -860,7 +860,7 @@ export class Hub extends DurableObject<Env> {
     const pathToken = p.startsWith("/mcp/") ? decodeURIComponent(p.slice(5)) : null;
     if (!(await this.agentAuthorized(req, pathToken))) {
       return new Response(
-        JSON.stringify({ jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized: missing or wrong Sonbal token" } }),
+        JSON.stringify({ jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized: missing or wrong Mano token" } }),
         { status: 401, headers: { "Content-Type": "application/json", "WWW-Authenticate": 'Bearer realm="sonbal"' } },
       );
     }
@@ -980,7 +980,7 @@ export class Hub extends DurableObject<Env> {
     return u.json({
       openapi: "3.1.0",
       info: {
-        title: "Sonbal phone control",
+        title: "Mano phone control",
         version: u.SERVER_VERSION,
         description:
           "Operate the owner's spare Android phone. Payments, identity verification and finance apps require the owner's approval.",

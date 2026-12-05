@@ -20,7 +20,7 @@ const INVALID_PARAMS = -32602;
 const INVALID_REQUEST = -32600;
 const PARSE_ERROR = -32700;
 
-const SERVER_INFO = { name: "sonbal", title: "Mano (마노) phone control", version: SERVER_VERSION };
+const SERVER_INFO = { name: "mano", title: "Mano (마노) phone control", version: SERVER_VERSION };
 
 export const INSTRUCTIONS = `This server lets you operate the owner's spare Android phone (apps like Coupang, Naver, Baemin, KakaoTalk) through the Mano agent app.
 Loop: phone_screen → decide → one action (phone_tap / phone_type / phone_scroll / phone_open / phone_key) → read the element list the action returns (call phone_screen again whenever you need to see images). Element numbers always refer to the most recent list.

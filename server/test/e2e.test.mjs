@@ -399,7 +399,7 @@ test("MCP 2026-07-28 stateless requests", async () => {
   assert.ok(r.body.result.supportedVersions.includes("2026-07-28"));
   assert.ok(r.body.result.supportedVersions.includes("2025-06-18"));
   assert.equal(typeof r.body.result.ttlMs, "number");
-  assert.equal(r.body.result._meta["io.modelcontextprotocol/serverInfo"].name, "sonbal");
+  assert.equal(r.body.result._meta["io.modelcontextprotocol/serverInfo"].name, "mano");
 
   r = await modernRpc("tools/list");
   assert.equal(r.body.result.tools.length, 12);
