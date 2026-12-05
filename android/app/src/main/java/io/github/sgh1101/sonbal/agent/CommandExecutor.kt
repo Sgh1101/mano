@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
@@ -95,6 +96,7 @@ class CommandExecutor(private val service: AgentService) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Log.w(AgentState.TAG, "command $action failed", e)
             fail("FAILED", "Phone error during '$action': ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim())
         }
     }

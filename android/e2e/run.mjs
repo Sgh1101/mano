@@ -4,7 +4,8 @@
 //
 //   node android/e2e/run.mjs        # needs adb with one emulator, and the debug APKs built
 //
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -31,8 +32,25 @@ let wrangler;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(`[e2e ${new Date().toISOString().slice(11, 19)}]`, ...a);
 
-function adb(...args) {
-  return execFileSync("adb", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).trim();
+const execFileP = promisify(execFile);
+
+/** Async on purpose: a blocked event loop lets fetch reuse keep-alive sockets the server already closed. */
+async function adb(...args) {
+  const { stdout } = await execFileP("adb", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  return stdout.trim();
+}
+
+/** fetch, retried once when a reused keep-alive socket turns out to be closed. */
+async function http(url, opts) {
+  try {
+    return await fetch(url, opts);
+  } catch (e) {
+    const code = e?.cause?.code;
+    if (code !== "UND_ERR_SOCKET" && code !== "ECONNRESET") throw e;
+    log(`retrying ${new URL(url).pathname.slice(0, 40)} after ${code}`);
+    await sleep(300);
+    return fetch(url, opts);
+  }
 }
 
 async function until(what, fn, ms = 60_000, every = 1_000) {
@@ -58,7 +76,7 @@ async function owner(path, body) {
     opts.headers["X-Sonbal"] = "1";
     opts.body = JSON.stringify(body);
   }
-  const res = await fetch(`${BASE}/owner/api/${path}`, opts);
+  const res = await http(`${BASE}/owner/api/${path}`, opts);
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new Error(`owner ${path} -> ${res.status} ${JSON.stringify(json)}`);
   return json;
@@ -66,7 +84,7 @@ async function owner(path, body) {
 
 /** Calls an MCP tool like an AI client would; returns { text, images, isError }. */
 async function tool(name, args = {}) {
-  const res = await fetch(`${BASE}${mcpPath}`, {
+  const res = await http(`${BASE}${mcpPath}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
     body: JSON.stringify({ jsonrpc: "2.0", id: rpcId++, method: "tools/call", params: { name, arguments: args } }),
@@ -89,16 +107,16 @@ function elementIndex(text, pattern) {
 }
 
 /** Runs a device shell command for diagnostics; never throws. */
-function sh(cmd) {
+async function sh(cmd) {
   try {
-    return adb("shell", cmd);
+    return await adb("shell", cmd);
   } catch (e) {
     return `(${cmd}: ${String(e.message).split("\n")[0]})`;
   }
 }
 
 /** Fresh uiautomator dump (a failed dump throws instead of returning an old file). */
-function uiDump() {
+async function uiDump() {
   return adb("shell", "rm -f /sdcard/sonbal-ui.xml; uiautomator dump /sdcard/sonbal-ui.xml >/dev/null 2>&1; cat /sdcard/sonbal-ui.xml");
 }
 
@@ -108,11 +126,11 @@ function nodes(xml) {
     Object.fromEntries([...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]])));
 }
 
-function tapNode(xml, pred) {
+async function tapNode(xml, pred) {
   const n = nodes(xml).find(pred);
   if (!n?.bounds) return false;
   const [x1, y1, x2, y2] = n.bounds.match(/\d+/g).map(Number);
-  adb("shell", "input", "tap", String(Math.round((x1 + x2) / 2)), String(Math.round((y1 + y2) / 2)));
+  await adb("shell", "input", "tap", String(Math.round((x1 + x2) / 2)), String(Math.round((y1 + y2) / 2)));
   return true;
 }
 
@@ -125,19 +143,24 @@ function describeScreen(xml) {
 }
 
 /** "System UI isn't responding" dialogs are common right after an emulator boots: press Wait. */
-function dismissAnr(xml) {
+async function dismissAnr(xml) {
   return tapNode(xml, (n) => n["resource-id"] === "android:id/aerr_wait");
 }
 
-/** Prints what the phone is doing into the CI log (artifacts are not always reachable). */
-function diagnostics() {
-  console.log(`---- focus\n${sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")}`);
-  console.log(`---- crash buffer\n${sh("logcat -d -b crash | tail -n 80")}`);
-  console.log(`---- app log\n${sh(`logcat -d -v brief | grep -iE 'sonbal|AndroidRuntime|ActivityTaskManager: (START|Displayed)' | tail -n 150`)}`);
+/** Prints what the phone is doing into the CI log (artifacts are not always reachable). Returns the UI dump. */
+async function diagnostics() {
+  console.log(`---- focus\n${await sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true")}`);
+  console.log(`---- crash buffer\n${await sh("logcat -d -b crash | tail -n 80")}`);
+  console.log(`---- activity starts\n${await sh("logcat -d -v brief ActivityTaskManager:I '*:S' | grep -E 'START|Displayed' | tail -n 20")}`);
+  console.log(`---- app log\n${await sh(`logcat -d -v brief Sonbal:V AndroidRuntime:E '*:S' | tail -n 80`)}`);
+  console.log(`---- app process log\n${await sh(`pid=$(pidof ${APP}); [ -n "$pid" ] && logcat -d -v brief --pid=$pid | tail -n 80 || echo '(not running)'`)}`);
   try {
-    console.log(`---- screen\n${describeScreen(uiDump())}`);
+    const xml = await uiDump();
+    console.log(`---- screen\n${describeScreen(xml)}`);
+    return xml;
   } catch (e) {
     console.log(`---- screen: ${e.message}`);
+    return "";
   }
 }
 
@@ -169,14 +192,14 @@ async function login() {
 }
 
 async function preparePhone() {
-  adb("wait-for-device");
-  adb("shell", "svc power stayon true");
-  adb("shell", "wm dismiss-keyguard");
-  adb("shell", "settings put global window_animation_scale 0");
-  adb("shell", "settings put global transition_animation_scale 0");
-  adb("shell", "settings put global animator_duration_scale 0");
-  adb("install", "-r", "-g", join(ROOT, "android/app/build/outputs/apk/debug/app-debug.apk"));
-  adb("install", "-r", join(ROOT, "android/fixture/build/outputs/apk/debug/fixture-debug.apk"));
+  await adb("wait-for-device");
+  await adb("shell", "svc power stayon true");
+  await adb("shell", "wm dismiss-keyguard");
+  await adb("shell", "settings put global window_animation_scale 0");
+  await adb("shell", "settings put global transition_animation_scale 0");
+  await adb("shell", "settings put global animator_duration_scale 0");
+  await adb("install", "-r", "-g", join(ROOT, "android/app/build/outputs/apk/debug/app-debug.apk"));
+  await adb("install", "-r", join(ROOT, "android/fixture/build/outputs/apk/debug/fixture-debug.apk"));
   log("APKs installed");
 }
 
@@ -185,12 +208,12 @@ async function pair() {
   const code = new URL(url).pathname.replace("/p/", "");
   const link = `sonbal://pair?s=${encodeURIComponent(FROM_EMULATOR)}&c=${code}`;
   // Pair before the accessibility service is on: uiautomator would suspend it while dumping.
-  log(`am start ->\n${adb("shell", `am start -W -a android.intent.action.VIEW -d '${link}' ${APP}`)}`);
+  log(`am start ->\n${await adb("shell", `am start -W -a android.intent.action.VIEW -d '${link}' ${APP}`)}`);
   let screen = "";
   try {
     await until("pairing dialog", async () => {
-      screen = uiDump();
-      if (dismissAnr(screen)) return false;
+      screen = await uiDump();
+      if (await dismissAnr(screen)) return false;
       // The dialog's positive button ("연결"), not the main screen's own "연결" button.
       return tapNode(screen, (n) => n.package === APP && n["resource-id"] === "android:id/button1" && n.text === "연결");
     }, 45_000, 1_500);
@@ -200,8 +223,8 @@ async function pair() {
   }
   await until("pairing on the server", async () => (await owner("state")).device, 30_000);
   log("phone paired");
-  adb("shell", "settings", "put", "secure", "enabled_accessibility_services", `${APP}/${APP}.agent.AgentService`);
-  adb("shell", "settings", "put", "secure", "accessibility_enabled", "1");
+  await adb("shell", "settings", "put", "secure", "enabled_accessibility_services", `${APP}/${APP}.agent.AgentService`);
+  await adb("shell", "settings", "put", "secure", "accessibility_enabled", "1");
   await until("phone online", async () => (await owner("state")).device?.online, 60_000);
   log("phone online");
 }
@@ -288,7 +311,7 @@ async function scenario() {
   assert.ok(!r.isError, "home");
 
   // The AI may not operate Sonbal itself, e.g. flip its own "AI 조작 허용" switch.
-  adb("shell", `am start -W -n ${APP}/.ui.MainActivity`);
+  await adb("shell", `am start -W -n ${APP}/.ui.MainActivity`);
   r = await tool("phone_screen", { screenshot: false });
   assert.match(r.text, /App: .*\(io\.github\.sgh1101\.sonbal\)/);
   i = elementIndex(r.text, /^switch /);
@@ -304,8 +327,8 @@ async function scenario() {
   log(`activity log:\n${state.logs.slice(0, 15).map((l) => `  ${l.origin} ${l.summary}`).join("\n")}`);
 }
 
-function crashes() {
-  const out = adb("logcat", "-d", "-b", "crash");
+async function crashes() {
+  const out = await adb("logcat", "-d", "-b", "crash");
   return out.split("\n").filter((l) => l.includes(APP)).join("\n");
 }
 
@@ -318,16 +341,16 @@ try {
   await preparePhone();
   await pair();
   await scenario();
-  const c = crashes();
+  const c = await crashes();
   assert.equal(c, "", `app crashed:\n${c}`);
   log("✅ all end-to-end checks passed");
 } catch (e) {
   failed = true;
   console.error("❌ e2e failed:", e);
-  diagnostics();
+  const xml = await diagnostics();
   try {
-    writeFileSync(join(OUT, "logcat.txt"), adb("logcat", "-d", "-t", "3000"));
-    writeFileSync(join(OUT, "ui.xml"), uiDump());
+    writeFileSync(join(OUT, "ui.xml"), xml);
+    writeFileSync(join(OUT, "logcat.txt"), await adb("logcat", "-d", "-t", "3000"));
     execFileSync("sh", ["-c", `adb exec-out screencap -p > '${join(OUT, "screen.png")}'`]);
   } catch (err) {
     console.error("could not collect diagnostics:", err.message);

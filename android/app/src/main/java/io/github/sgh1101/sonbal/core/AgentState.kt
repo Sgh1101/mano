@@ -1,6 +1,7 @@
 package io.github.sgh1101.sonbal.core
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,6 +14,8 @@ import java.util.Locale
 
 /** Live status shared between the accessibility service, the notification and the app screen. */
 object AgentState {
+    const val TAG = "Sonbal"
+
     enum class Link { NOT_PAIRED, SERVICE_OFF, CONNECTING, CONNECTED, RETRYING, REJECTED }
 
     data class Status(
@@ -28,7 +31,12 @@ object AgentState {
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status.asStateFlow()
 
-    fun setLink(link: Link, detail: String = "") = _status.update { it.copy(link = link, detail = detail) }
+    fun setLink(link: Link, detail: String = "") {
+        val before = _status.value
+        _status.update { it.copy(link = link, detail = detail) }
+        // One line per change, for `adb logcat -s Sonbal` (no secrets: the detail is a host or a reason).
+        if (before.link != link || before.detail != detail) runCatching { Log.i(TAG, "link $link $detail".trim()) }
+    }
     fun setConsolePaused(paused: Boolean) = _status.update { it.copy(consolePaused = paused) }
     fun setLocalPaused(paused: Boolean) = _status.update { it.copy(localPaused = paused) }
     fun setLastAction(text: String) = _status.update { it.copy(lastAction = text) }
