@@ -327,6 +327,8 @@ async function scenario() {
 
   state = await owner("state");
   log(`activity log:\n${state.logs.slice(0, 15).map((l) => `  ${l.origin} ${l.summary}`).join("\n")}`);
+  // Debug builds log connection changes and how long each screen read took.
+  log(`app log:\n${await sh("logcat -d -v time Sonbal:V '*:S' | tail -n 60")}`);
 }
 
 async function crashes() {

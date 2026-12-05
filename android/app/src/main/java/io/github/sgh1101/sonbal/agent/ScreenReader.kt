@@ -6,9 +6,12 @@ import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import io.github.sgh1101.sonbal.BuildConfig
+import io.github.sgh1101.sonbal.core.AgentState
 import io.github.sgh1101.sonbal.policy.Kind
 import io.github.sgh1101.sonbal.policy.Redactor
 import io.github.sgh1101.sonbal.policy.Text
@@ -73,6 +76,8 @@ class ScreenSnapshot(
     val keyboard: Boolean,
     /** Rects (real px) to black out in screenshots: password fields and redacted numbers. */
     val masks: List<Rect>,
+    /** Reading stopped at the time or node budget, so elements may be missing. */
+    val truncated: Boolean = false,
 ) {
     /** The smallest element containing a point (real px). Plain text counts, so the policy sees what was hit. */
     fun elementAt(x: Float, y: Float): UiElement? =
@@ -107,7 +112,12 @@ class ScreenSnapshot(
         if (more > 0) out.put("more", more)
         if (shot != null) out.put("shot", shot)
         if (shotErr != null) out.put("shotErr", shotErr)
-        val n = note ?: if (elements.isEmpty()) "No readable elements (a game, video or protected screen?). Use the screenshot and x,y taps." else null
+        val n = note ?: when {
+            elements.isEmpty() && truncated -> "This screen is slow to read; nothing was read in time. Use the screenshot and x,y taps, or try again."
+            elements.isEmpty() -> "No readable elements (a game, video or protected screen?). Use the screenshot and x,y taps."
+            truncated -> "Only part of this screen could be read in time; some elements may be missing. Check the screenshot."
+            else -> null
+        }
         if (n != null) out.put("note", n)
         return out
     }
@@ -195,7 +205,13 @@ class ScreenReader(private val service: AccessibilityService, private val appLab
             texts = walk.texts.take(MAX_TEXTS),
             keyboard = keyboardRects.isNotEmpty(),
             masks = masks,
-        )
+            truncated = walk.truncated,
+        ).also {
+            if (BuildConfig.DEBUG) {
+                Log.d(AgentState.TAG, "capture $pkg windows=${chosen.size} nodes=${walk.visited} els=${elements.size} " +
+                    "ms=${System.currentTimeMillis() - walk.started} truncated=${walk.truncated}")
+            }
+        }
     }
 
     /** The label a node would get in a fresh capture, used to check an element has not changed. */
@@ -344,7 +360,11 @@ class ScreenReader(private val service: AccessibilityService, private val appLab
     private inner class Walk(private val screen: Rect, private val deadline: Long) {
         val out = mutableListOf<Builder>()
         val texts = mutableListOf<String>()
-        private var visited = 0
+        val started = System.currentTimeMillis()
+        var visited = 0
+            private set
+        var truncated = false
+            private set
         private var windowBounds = screen
         private var covered: List<Rect> = emptyList()
 
@@ -354,7 +374,11 @@ class ScreenReader(private val service: AccessibilityService, private val appLab
             visit(root, null, 0)
         }
 
-        private fun budgetLeft() = visited < MAX_NODES && System.currentTimeMillis() < deadline
+        private fun budgetLeft(): Boolean {
+            if (visited < MAX_NODES && System.currentTimeMillis() < deadline) return true
+            truncated = true
+            return false
+        }
 
         private fun hidden(r: Rect) = covered.any { it.contains(r.centerX(), r.centerY()) }
 
