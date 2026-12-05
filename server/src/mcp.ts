@@ -20,9 +20,9 @@ const INVALID_PARAMS = -32602;
 const INVALID_REQUEST = -32600;
 const PARSE_ERROR = -32700;
 
-const SERVER_INFO = { name: "sonbal", title: "Sonbal (손발) phone control", version: SERVER_VERSION };
+const SERVER_INFO = { name: "sonbal", title: "Mano (마노) phone control", version: SERVER_VERSION };
 
-export const INSTRUCTIONS = `This server lets you operate the owner's spare Android phone (apps like Coupang, Naver, Baemin, KakaoTalk) through the Sonbal agent app.
+export const INSTRUCTIONS = `This server lets you operate the owner's spare Android phone (apps like Coupang, Naver, Baemin, KakaoTalk) through the Mano agent app.
 Loop: phone_screen → decide → one action (phone_tap / phone_type / phone_scroll / phone_open / phone_key) → read the element list the action returns (call phone_screen again whenever you need to see images). Element numbers always refer to the most recent list.
 Safety rules enforced on the phone: payment/checkout, money transfers, identity verification (본인인증), finance/auth apps and account deletion need the owner's approval on their own phone, and passwords can never be typed by the AI. When a tool result says APPROVAL REQUIRED, tell the user in one line that the owner must approve, then call wait_for_owner with the request id. Never try to work around an approval or a block (for example by tapping coordinates instead of the element). If the phone is offline or paused, stop and tell the user.
 Use ask_owner when only the owner can decide (options, address, verification codes sent to their phone).`;

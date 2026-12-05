@@ -237,7 +237,7 @@ test("static pages and security headers", async () => {
   assert.match(r.headers.get("location"), /\/app$/);
   r = await fetch(`${BASE}/app`);
   assert.equal(r.status, 200);
-  assert.match(await r.text(), /손발/);
+  assert.match(await r.text(), /마노/);
   assert.match(r.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.equal(r.headers.get("referrer-policy"), "no-referrer");
   r = await fetch(`${BASE}/p/abcdefghijklmnopqrstuvwxyz`);
@@ -564,7 +564,7 @@ test("web push is encrypted for the subscriber (RFC 8291) and VAPID-signed", asy
 
   const plain = ece.decrypt(hit.body, { version: "aes128gcm", privateKey: ecdh, authSecret: b64u(auth) });
   const payload = JSON.parse(plain.toString("utf8"));
-  assert.equal(payload.title, "손발 테스트 알림");
+  assert.equal(payload.title, "마노 테스트 알림");
   assert.equal(payload.url, "/app");
 
   // Authorization: vapid t=<jwt>, k=<public key>
@@ -586,7 +586,7 @@ test("web push is encrypted for the subscriber (RFC 8291) and VAPID-signed", asy
   await new Promise((res) => setTimeout(res, 500));
   assert.equal(pushHits.length, 1);
   const q = JSON.parse(ece.decrypt(pushHits[0].body, { version: "aes128gcm", privateKey: ecdh, authSecret: b64u(auth) }).toString());
-  assert.equal(q.title, "손발: AI가 물어봐요");
+  assert.equal(q.title, "마노: AI가 물어봐요");
   assert.match(q.url, /^\/app#req-/);
 });
 

@@ -55,7 +55,7 @@ object PairingClient {
                         Result.Paired(json!!.getString("token"), json.optString("deviceId"))
                     json?.optString("error") == "invalid_or_expired_code" ->
                         Result.Failed("연결 코드가 만료됐거나 이미 쓰였어요. 관리 페이지에서 QR을 새로 만들어 주세요.")
-                    res.code == 404 -> Result.Failed("손발 서버가 아닌 것 같아요 (${link.host}).")
+                    res.code == 404 -> Result.Failed("마노 서버가 아닌 것 같아요 (${link.host}).")
                     else -> Result.Failed("연결 실패 (HTTP ${res.code}). 잠시 후 다시 시도해 주세요.")
                 }
             }

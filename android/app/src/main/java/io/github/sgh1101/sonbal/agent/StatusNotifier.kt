@@ -21,7 +21,7 @@ class StatusNotifier(private val context: Context) {
 
     init {
         if (Build.VERSION.SDK_INT >= 26) {
-            val ch = NotificationChannel(CHANNEL, "손발 상태", NotificationManager.IMPORTANCE_LOW).apply {
+            val ch = NotificationChannel(CHANNEL, "마노 상태", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "연결 상태와 AI 일시정지 버튼"
                 setShowBadge(false)
             }
@@ -33,11 +33,11 @@ class StatusNotifier(private val context: Context) {
         val settings = Settings.get(context)
         val paused = status.localPaused || status.consolePaused
         val title = when {
-            status.link == Link.NOT_PAIRED -> "손발 · 연결 필요"
-            status.link == Link.REJECTED -> "손발 · 다시 연결해 주세요"
-            paused -> "손발 · AI 일시정지됨"
-            status.link == Link.CONNECTED -> "손발 · 대기 중"
-            else -> "손발 · 연결 중…"
+            status.link == Link.NOT_PAIRED -> "마노 · 연결 필요"
+            status.link == Link.REJECTED -> "마노 · 다시 연결해 주세요"
+            paused -> "마노 · AI 일시정지됨"
+            status.link == Link.CONNECTED -> "마노 · 대기 중"
+            else -> "마노 · 연결 중…"
         }
         val text = when {
             status.lastAction.isNotEmpty() && status.link == Link.CONNECTED -> status.lastAction

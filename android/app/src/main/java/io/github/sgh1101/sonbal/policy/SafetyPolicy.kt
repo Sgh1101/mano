@@ -62,7 +62,7 @@ data class PolicyConfig(
     /** Extra packages the owner marked as sensitive. */
     val extraSensitivePackages: Set<String> = emptySet(),
     val ownPackage: String = "io.github.sgh1101.sonbal",
-    val ownLabel: String = "손발",
+    val ownLabel: String = "마노",
 )
 
 /**

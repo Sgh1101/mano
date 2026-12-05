@@ -424,7 +424,7 @@ export class Hub extends DurableObject<Env> {
     const cat = CATEGORY_KO[a.category] ?? "확인";
     this.ctx.waitUntil(
       this.notifyOwner({
-        title: `손발: ${cat} 승인이 필요해요`,
+        title: `마노: ${cat} 승인이 필요해요`,
         body: u.clip(a.title || a.reason, 140),
         url: `/app#req-${a.id}`,
         tag: a.id,
@@ -446,7 +446,7 @@ export class Hub extends DurableObject<Env> {
     );
     this.pruneRequests();
     this.ctx.waitUntil(
-      this.notifyOwner({ title: "손발: AI가 물어봐요", body: u.clip(question, 140), url: `/app#req-${id}`, tag: id }),
+      this.notifyOwner({ title: "마노: AI가 물어봐요", body: u.clip(question, 140), url: `/app#req-${id}`, tag: id }),
     );
     return { id, kind: "question", status: "pending", title: question, created: now, expires: now + QUESTION_TTL_MS };
   }
@@ -621,7 +621,7 @@ export class Hub extends DurableObject<Env> {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             topic,
-            title: "손발",
+            title: "마노",
             message: "확인할 요청이 있어요. 눌러서 열기",
             click: origin ? origin + n.url : undefined,
             priority: 4,
@@ -786,8 +786,8 @@ export class Hub extends DurableObject<Env> {
     // GET only shows a button, so link previews in chat apps cannot use up the code.
     const ok = valid();
     const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>손발 로그인</title><link rel="stylesheet" href="/assets/app.css"></head><body class="center"><main class="card narrow">
-<h1>손발 관리 페이지</h1>${
+<title>마노 로그인</title><link rel="stylesheet" href="/assets/app.css"></head><body class="center"><main class="card narrow">
+<h1>마노 관리 페이지</h1>${
       ok
         ? `<p>이 기기에서 로그인할까요? 승인 요청 알림을 이 기기로 받을 수 있어요.</p><form method="post"><button class="primary big" type="submit">이 기기에서 로그인</button></form>`
         : `<p>링크가 만료됐어요. 관리 페이지에서 로그인 QR을 다시 만들어 주세요.</p><p><a href="/login">비밀번호로 로그인</a></p>`
@@ -1052,7 +1052,7 @@ export class Hub extends DurableObject<Env> {
       return u.json({ ok: true, count: subs.length });
     }
     if (p === "push/test" && method === "POST") {
-      await this.notifyOwner({ title: "손발 테스트 알림", body: "이렇게 승인 요청이 와요 👋", url: "/app", tag: "test" });
+      await this.notifyOwner({ title: "마노 테스트 알림", body: "이렇게 승인 요청이 와요 👋", url: "/app", tag: "test" });
       return u.json({ ok: true });
     }
 

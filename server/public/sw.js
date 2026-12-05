@@ -7,9 +7,9 @@ self.addEventListener("push", (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch (e) {
-    data = { title: "손발", body: event.data ? event.data.text() : "" };
+    data = { title: "마노", body: event.data ? event.data.text() : "" };
   }
-  const title = data.title || "손발";
+  const title = data.title || "마노";
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "확인할 요청이 있어요",

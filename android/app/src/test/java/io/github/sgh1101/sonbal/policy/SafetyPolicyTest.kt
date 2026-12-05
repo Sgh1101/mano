@@ -180,12 +180,12 @@ class SafetyPolicyTest {
 
     @Test
     fun sonbalProtectsItself() {
-        val own = ScreenContext("io.github.sgh1101.sonbal", "손발", listOf("AI 일시정지"))
+        val own = ScreenContext("io.github.sgh1101.sonbal", "마노", listOf("AI 일시정지"))
         assertBlocked(tap("AI 일시정지", own))
         assertAllowed(policy.evaluate(Action.PressKey("home"), own))
         assertBlocked(policy.evaluate(Action.OpenApp("io.github.sgh1101.sonbal"), plain))
-        val a11y = ScreenContext("com.android.settings", "설정", listOf("접근성", "설치된 앱", "손발", "사용 안 함"))
-        assertBlocked(tap("손발", a11y))
+        val a11y = ScreenContext("com.android.settings", "설정", listOf("접근성", "설치된 앱", "마노", "사용 안 함"))
+        assertBlocked(tap("마노", a11y))
         val wifi = ScreenContext("com.android.settings", "설정", listOf("Wi-Fi", "블루투스"))
         assertAllowed(tap("Wi-Fi", wifi))
     }

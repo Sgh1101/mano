@@ -88,7 +88,7 @@ class AgentService : AccessibilityService(), RelayClient.Listener {
         val token = settings.token
         if (settings.serverUrl.isEmpty() || token == null) {
             relay.stop()
-            AgentState.setLink(Link.NOT_PAIRED, "손발 앱에서 QR 연결을 먼저 해 주세요.")
+            AgentState.setLink(Link.NOT_PAIRED, "마노 앱에서 QR 연결을 먼저 해 주세요.")
             return
         }
         relay.start(settings.serverUrl, token)

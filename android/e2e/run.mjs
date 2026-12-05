@@ -256,15 +256,15 @@ async function scenario() {
   let r = await tool("phone_status");
   assert.match(r.text, /phone: \{/);
 
-  r = await tool("phone_open", { app: "손발 테스트 가게" });
+  r = await tool("phone_open", { app: "마노 테스트 가게" });
   assert.ok(!r.isError, "open shop");
-  assert.match(r.text, /Opened 손발 테스트 가게/);
+  assert.match(r.text, /Opened 마노 테스트 가게/);
 
   // Look at the screen, with a screenshot.
   r = await tool("phone_screen", {});
   assert.equal(r.images.length, 1, "screenshot attached");
   writeFileSync(join(OUT, "shop.jpg"), Buffer.from(r.images[0].data, "base64"));
-  assert.match(r.text, /App: 손발 테스트 가게/);
+  assert.match(r.text, /App: 마노 테스트 가게/);
 
   // An ordinary button just works.
   let i = elementIndex(r.text, /^button "장바구니 담기"/);
@@ -331,7 +331,7 @@ async function scenario() {
   assert.ok(!r.isError, "scroll");
   r = await tool("phone_key", { key: "home" });
   assert.ok(!r.isError, "home");
-  assert.doesNotMatch(r.text, /App: 손발 테스트 가게/, "the result shows the home screen, not the app we left");
+  assert.doesNotMatch(r.text, /App: 마노 테스트 가게/, "the result shows the home screen, not the app we left");
   log(`home screen readable: ${!/no readable elements/i.test(r.text)}`);
 
   // The AI may not operate Sonbal itself, e.g. flip its own "AI 조작 허용" switch.

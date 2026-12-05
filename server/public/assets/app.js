@@ -128,7 +128,7 @@
     $("pauseToggle").checked = !!s.paused.owner;
     const note = $("pauseNote");
     if (s.paused.phone) {
-      note.textContent = "공기계에서 직접 일시정지했어요. 공기계의 손발 알림에서 '재개'를 누르면 풀려요.";
+      note.textContent = "공기계에서 직접 일시정지했어요. 공기계의 마노 알림에서 '재개'를 누르면 풀려요.";
       note.classList.remove("hidden");
     } else note.classList.add("hidden");
 

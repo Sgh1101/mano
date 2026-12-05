@@ -1,6 +1,6 @@
 {
-  "name": "손발 — AI 폰 원격 조종",
-  "short_name": "손발",
+  "name": "마노 — AI 폰 원격 조종",
+  "short_name": "마노",
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",

@@ -1,6 +1,6 @@
 # 프로토콜 (Protocol)
 
-손발에는 세 개의 연결이 있어요.
+마노에는 세 개의 연결이 있어요.
 
 ```
 AI ──MCP/REST──▶ relay (Worker → Durable Object "main") ◀──WebSocket── phone (AgentService)

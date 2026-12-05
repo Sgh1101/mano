@@ -142,8 +142,8 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
             })
             addView(column().apply {
-                addView(text("손발", 24f, Palette.ink, bold = true).apply { letterSpacing = -0.03f })
-                addView(muted("AI 비서의 손발이 되는 공기계"))
+                addView(text("마노", 24f, Palette.ink, bold = true).apply { letterSpacing = -0.03f })
+                addView(muted("AI 비서의 손이 되는 공기계"))
             })
         })
         content.addView(muted("결제·본인인증은 주인이 승인해야만 진행돼요. 비밀번호는 AI가 절대 입력하지 않아요.").apply {
@@ -197,7 +197,7 @@ class MainActivity : Activity() {
             addView(bullet("✓", Palette.green, "결제·주문·송금 버튼 → 주인 승인"))
             addView(bullet("✓", Palette.green, "본인인증·인증번호 → 주인 승인"))
             addView(bullet("✓", Palette.green, "비밀번호·PIN 입력 → AI는 절대 못 해요"))
-            addView(bullet("✓", Palette.green, "전화·문자 링크, 손발 앱 자신 → 차단"))
+            addView(bullet("✓", Palette.green, "전화·문자 링크, 마노 앱 자신 → 차단"))
             addView(divider())
             addView(text("선택 규칙", 12f, Palette.muted).apply { typeface = MEDIUM; setPadding(0, dp(4), 0, 0) })
             addView(switchRow("금융·인증 앱 안에서는 모두 승인", "은행·페이·카드·증권·PASS 앱 속 모든 조작", settings.sensitiveApps) {
@@ -233,7 +233,7 @@ class MainActivity : Activity() {
             addView(button("기록 지우기") { ActivityLog.clear(this@MainActivity) })
         })
 
-        content.addView(muted("손발 ${BuildConfig.VERSION_NAME} · 오픈소스 (MIT) · github.com/Sgh1101/sonbal").apply {
+        content.addView(muted("마노 ${BuildConfig.VERSION_NAME} · 오픈소스 (MIT) · github.com/Sgh1101/sonbal").apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(24))
         })
@@ -287,7 +287,7 @@ class MainActivity : Activity() {
             box.addView(muted("관리 페이지: ${settings.serverUrl}/app").apply { setPadding(0, dp(8), 0, 0) })
         } else {
             box.addView(bullet("1", Palette.accent, "집 서버 관리 페이지(…workers.dev/app)에서 ‘연결 QR 만들기’를 눌러요."))
-            box.addView(bullet("2", Palette.accent, "이 폰 카메라로 QR을 찍고 ‘손발 앱에서 연결하기’를 눌러요."))
+            box.addView(bullet("2", Palette.accent, "이 폰 카메라로 QR을 찍고 ‘마노 앱에서 연결하기’를 눌러요."))
             box.addView(muted("카메라가 안 되면 연결 링크를 복사해서 아래에 붙여넣어도 돼요.").apply { setPadding(0, dp(6), 0, 0) })
         }
         val field = input("sonbal://pair?… 또는 https://…/p/…")
@@ -326,7 +326,7 @@ class MainActivity : Activity() {
             sub = when {
                 serviceEnabled && !serviceRunning -> "켜져 있지만 멈춰 있어요. 껐다가 다시 켜 주세요."
                 serviceEnabled -> "화면 읽기·대신 누르기가 켜져 있어요."
-                else -> "설정 → 접근성 → 설치된 앱(설치된 서비스) → 손발 → 사용. 회색으로 막혀 있으면 ‘앱 정보 열기’ → ⋮ → 제한된 설정 허용."
+                else -> "설정 → 접근성 → 설치된 앱(설치된 서비스) → 마노 → 사용. 회색으로 막혀 있으면 ‘앱 정보 열기’ → ⋮ → 제한된 설정 허용."
             },
             actions = listOf(
                 "접근성 설정 열기" to { openScreen(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) },
