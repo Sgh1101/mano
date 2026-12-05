@@ -365,7 +365,7 @@ class MainActivity : Activity() {
         pairDialog = AlertDialog.Builder(this)
             .setTitle("이 서버와 연결할까요?")
             .setMessage(
-                "${link.host}\n\n이 서버를 통해 AI가 이 폰을 조작하게 돼요. 내가 만든 서버(내 관리 페이지의 QR)가 맞을 때만 연결하세요." +
+                "${PairLink.hostOf(link.server)}\n\n이 서버를 통해 AI가 이 폰을 조작하게 돼요. 내가 만든 서버(내 관리 페이지의 QR)가 맞을 때만 연결하세요." +
                     if (replacing) "\n\n지금 연결된 ${PairLink.hostOf(settings.serverUrl)} 연결은 끊어져요." else "",
             )
             .setPositiveButton("연결") { _, _ -> pair(link) }
@@ -387,7 +387,7 @@ class MainActivity : Activity() {
             when (val r = PairingClient.pair(link)) {
                 is PairingClient.Result.Paired -> {
                     settings.savePairing(link.server, r.token, r.deviceId)
-                    ActivityLog.add(this@MainActivity, "주인", "${link.host} 에 연결")
+                    ActivityLog.add(this@MainActivity, "주인", "${PairLink.hostOf(link.server)} 에 연결")
                     AgentService.instance?.onPairingChanged()
                     toast("연결됐어요! 접근성 권한까지 켜면 끝이에요.")
                 }

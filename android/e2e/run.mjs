@@ -209,20 +209,24 @@ async function pair() {
   const link = `sonbal://pair?s=${encodeURIComponent(FROM_EMULATOR)}&c=${code}`;
   // Pair before the accessibility service is on: uiautomator would suspend it while dumping.
   log(`am start ->\n${await adb("shell", `am start -W -a android.intent.action.VIEW -d '${link}' ${APP}`)}`);
+  // Tap the dialog's "연결" until the server sees the phone: on a busy emulator a tap that lands
+  // while the dialog is still coming up goes to the screen behind it.
   let screen = "";
+  let taps = 0;
   try {
-    await until("pairing dialog", async () => {
+    await until("pairing on the server", async () => {
+      if ((await owner("state")).device) return true;
       screen = await uiDump();
       if (await dismissAnr(screen)) return false;
       // The dialog's positive button ("연결"), not the main screen's own "연결" button.
-      return tapNode(screen, (n) => n.package === APP && n["resource-id"] === "android:id/button1" && n.text === "연결");
-    }, 45_000, 1_500);
+      if (await tapNode(screen, (n) => n.package === APP && n["resource-id"] === "android:id/button1" && n.text === "연결")) taps++;
+      return false;
+    }, 90_000, 3_000);
   } catch (e) {
-    console.log(`screen while waiting for the dialog:\n${describeScreen(screen)}`);
+    console.log(`screen while pairing (${taps} taps):\n${describeScreen(screen)}`);
     throw e;
   }
-  await until("pairing on the server", async () => (await owner("state")).device, 30_000);
-  log("phone paired");
+  log(`phone paired (${taps} tap${taps === 1 ? "" : "s"} on the dialog)`);
   await adb("shell", "settings", "put", "secure", "enabled_accessibility_services", `${APP}/${APP}.agent.AgentService`);
   await adb("shell", "settings", "put", "secure", "accessibility_enabled", "1");
   await until("phone online", async () => (await owner("state")).device?.online, 60_000);
