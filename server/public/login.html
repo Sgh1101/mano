@@ -42,12 +42,14 @@
           <label for="suCode">가입 코드</label>
           <input id="suCode" name="code" type="text" autocomplete="off" placeholder="운영자에게 받은 코드">
         </div>
+        <label class="check"><input type="checkbox" id="suAgree" name="agree" value="1" required> <span>만 14세 이상이며, <a href="/terms" target="_blank">이용약관</a>과 <a href="/privacy" target="_blank">개인정보처리방침</a>에 동의해요 (필수)</span></label>
         <p id="suError" class="err hidden"></p>
         <button class="primary big mt" type="submit">가입하고 시작하기</button>
       </form>
       <p class="tc mt muted">이미 아이디가 있나요? <a href="#login" id="toLogin">로그인</a></p>
-      <p class="note">비밀번호를 잊으면 되찾을 방법이 없어요. 꼭 따로 적어 두세요.</p>
+      <p class="note">비밀번호를 잊으면 되찾을 방법이 없으니 꼭 따로 적어 두세요.</p>
     </section>
+    <p class="foot"><a href="/privacy">개인정보처리방침</a> · <a href="/terms">이용약관</a> · <a href="/account/delete">계정 삭제</a></p>
   </main>
   <script src="/assets/login.js"></script>
 </body>

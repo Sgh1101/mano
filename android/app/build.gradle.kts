@@ -11,14 +11,18 @@ val keystoreFile = System.getenv("SONBAL_KEYSTORE")?.let { file(it) }?.takeIf { 
 
 android {
     namespace = "io.github.sgh1101.sonbal"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.sgh1101.sonbal"
+        // The store identity (never changes once published). Code stays in the io.github.sgh1101.sonbal namespace.
+        applicationId = "io.github.sgh1101.mano"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("SONBAL_VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("SONBAL_VERSION_NAME") ?: "0.1.0"
+        versionName = System.getenv("SONBAL_VERSION_NAME") ?: "0.2.0"
+        // Where "가입 페이지 열기" and the policy links go before the phone is paired.
+        val defaultServer = System.getenv("MANO_DEFAULT_SERVER") ?: "https://mano.slgdj1228.workers.dev"
+        buildConfigField("String", "DEFAULT_SERVER", "\"$defaultServer\"")
     }
 
     signingConfigs {

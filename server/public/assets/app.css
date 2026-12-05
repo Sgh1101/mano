@@ -401,3 +401,19 @@ body.center { display: grid; place-items: center; padding: max(1.5rem, env(safe-
 .step-body h2 { margin: .15rem 0 .6rem; font-size: 1.05rem; }
 .step-body ol.steps li { padding-top: .3rem; padding-bottom: .3rem; font-size: .9rem; }
 .step-body ol.steps li::before { top: .3rem; }
+
+/* ------------------------------------------------------------------ long documents (privacy, terms) */
+
+main.doc { max-width: 760px; padding-top: 2rem; }
+main.doc h2 { margin: 2rem 0 .6rem; }
+main.doc p, main.doc li { color: var(--ink-2); }
+main.doc ul { padding-left: 1.2rem; }
+main.doc table { width: 100%; border-collapse: collapse; font-size: .86rem; margin: .8rem 0; display: block; overflow-x: auto; }
+main.doc th, main.doc td { text-align: left; vertical-align: top; padding: .55rem .6rem; border-bottom: .5px solid var(--hair-strong); }
+main.doc th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+main.doc .mark { flex-direction: row; align-items: center; }
+main.doc .mark img { width: 40px; height: 40px; border-radius: 10px; }
+main.doc .mark span { display: inline; font-weight: 650; }
+
+label.check { display: flex; gap: .6rem; align-items: flex-start; font-weight: 400; color: var(--ink-2); margin-top: 1rem; cursor: pointer; }
+label.check input { width: 20px; height: 20px; margin: .15rem 0 0; flex: none; accent-color: var(--blue); }

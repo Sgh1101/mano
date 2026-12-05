@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <title>마노 개인정보처리방침</title>
+  <link rel="icon" href="/icons/icon.svg">
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <main class="doc">
+    <div class="mark"><img src="/icons/icon.svg" alt=""><span>마노</span></div>
+    <h1>개인정보처리방침</h1>
+    <p class="muted">시행일: 2026년 12월 5일 · 운영: <span data-operator>마노 운영자</span> · 문의: <span data-contact>아래 GitHub 이슈</span></p>
+
+    <p>마노(Mano, 이하 "서비스")는 사용자가 연결한 AI 비서가 사용자 소유의 안드로이드 공기계를 대신 조작하도록 돕는 서비스예요. 서비스는 이 일에 꼭 필요한 정보만 처리하고, 광고·판매·프로파일링에 쓰지 않아요.</p>
+
+    <h2>1. 처리하는 정보</h2>
+    <table>
+      <tr><th>정보</th><th>언제</th><th>왜</th><th>보관</th></tr>
+      <tr><td>아이디, 비밀번호(복원할 수 없는 해시로만 저장)</td><td>가입할 때</td><td>로그인, 계정 구분</td><td>계정 삭제 시까지</td></tr>
+      <tr><td>공기계 기기 정보(제조사, 모델, 안드로이드 버전, 앱 버전), 배터리·충전 상태, 지금 열린 앱 이름</td><td>공기계를 연결했을 때</td><td>연결 상태 표시, AI에게 상태 전달</td><td>계정 삭제 시까지 (최신 값만)</td></tr>
+      <tr><td>공기계 화면 내용(화면의 글자·버튼 목록, 스크린샷)</td><td>AI나 사용자가 화면을 요청하거나 조작할 때</td><td>AI가 화면을 보고 조작하도록 전달</td><td>저장하지 않고 전달만 해요. 승인 요청(당시 스크린샷 포함)은 최근 100건, 활동 기록은 최근 300건까지만 보관</td></tr>
+      <tr><td>승인 요청·질문과 답, 활동 기록(무슨 동작을 했는지)</td><td>AI가 동작하거나 승인을 요청할 때</td><td>사용자가 확인·승인하고 나중에 돌아보기 위해</td><td>위와 같음, 계정 삭제 시 즉시 삭제</td></tr>
+      <tr><td>알림 주소(웹 푸시 구독 정보, 선택한 경우 ntfy 토픽)</td><td>알림을 켤 때</td><td>승인 요청 알림 보내기</td><td>알림을 끄거나 계정 삭제 시까지</td></tr>
+      <tr><td>접속 IP</td><td>로그인·가입할 때</td><td>무차별 대입·도배 방지</td><td>로그인 실패 기록 15분, 가입 기록 24시간</td></tr>
+    </table>
+
+    <h2>2. 접근성 권한으로 처리하는 정보</h2>
+    <p>공기계의 마노 앱은 안드로이드 <b>접근성 서비스</b>로 화면을 읽고 대신 눌러요. 이 권한은 사용자가 직접 켜야 하고, 언제든 끌 수 있어요.</p>
+    <ul>
+      <li>화면 내용은 <b>AI나 사용자가 요청할 때만</b> 읽어서 서비스 서버를 거쳐 사용자가 연결한 AI에게 보내요.</li>
+      <li><b>비밀번호 입력칸은 읽지 않고</b> 스크린샷에서도 검게 가려요. 주민등록번호·카드번호처럼 보이는 숫자는 가린 뒤 보내요.</li>
+      <li>결제·주문·송금·본인인증 단계는 사용자가 자기 폰에서 승인해야만 진행돼요. AI는 비밀번호·PIN을 입력할 수 없어요.</li>
+      <li>키 입력을 기록하거나, 통화·문자·연락처·위치를 수집하지 않아요.</li>
+    </ul>
+
+    <h2>3. 제3자 제공</h2>
+    <ul>
+      <li><b>사용자가 연결한 AI 서비스</b>(예: Claude, ChatGPT, 그록, 피클): 사용자가 직접 연결한 AI가 요청한 화면 내용과 동작 결과를 받아요. 그 AI 회사의 개인정보처리방침이 적용돼요.</li>
+      <li><b>Cloudflare, Inc.</b>: 서비스 서버를 운영하는 클라우드예요 (데이터 처리 위탁).</li>
+      <li><b>웹 푸시 서비스</b>(Google, Apple, Mozilla 등 브라우저 회사) 또는 사용자가 고른 <b>ntfy</b>: 알림을 전달해요. 알림에는 "확인할 요청이 있어요" 수준의 내용만 담아요.</li>
+    </ul>
+    <p>그 밖에는 법령에 따른 경우를 빼고 누구에게도 제공하지 않아요.</p>
+
+    <h2>4. 보관과 삭제</h2>
+    <ul>
+      <li>관리 페이지 → <b>내 계정 → 계정 삭제</b>, 또는 <a href="/account/delete">계정 삭제 페이지</a>에서 아이디·비밀번호로 언제든 계정과 모든 데이터를 지울 수 있어요. 지우면 즉시 영구 삭제되고 백업을 남기지 않아요.</li>
+      <li>공기계의 마노 앱을 지우면 공기계에 남은 연결 정보도 함께 지워져요.</li>
+    </ul>
+
+    <h2>5. 안전 조치</h2>
+    <p>모든 통신은 HTTPS로 암호화해요. 비밀번호는 PBKDF2-SHA256(10만 회, 솔트)으로, 기기·세션 토큰은 해시로만 저장해요. 계정마다 저장 공간이 분리돼 있어 다른 사용자는 내 정보에 접근할 수 없어요.</p>
+
+    <h2>6. 이용자의 권리</h2>
+    <p>언제든 자신의 정보 열람(관리 페이지), 정정, 삭제, 처리 정지(AI 일시정지, 접근성 끄기)를 할 수 있어요. 문의는 <span data-contact>아래 연락처</span>로 보내 주세요.</p>
+
+    <h2>7. 만 14세 미만</h2>
+    <p>서비스는 만 14세 미만을 대상으로 하지 않으며, 만 14세 미만은 가입할 수 없어요.</p>
+
+    <h2>8. 변경</h2>
+    <p>이 방침이 바뀌면 이 페이지에 시행일과 함께 알려요.</p>
+
+    <p class="foot"><a href="/terms">이용약관</a> · <a href="/account/delete">계정 삭제</a> · <a href="https://github.com/Sgh1101/sonbal/issues" target="_blank" rel="noreferrer">문의(GitHub)</a></p>
+  </main>
+  <script src="/assets/legal.js"></script>
+</body>
+</html>

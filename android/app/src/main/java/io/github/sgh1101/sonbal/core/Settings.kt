@@ -70,6 +70,14 @@ class Settings private constructor(context: Context) {
         get() = (prefs.getString(K_CUSTOM, "") ?: "").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         set(v) = prefs.edit().putString(K_CUSTOM, v.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(50).joinToString("\n")).apply()
 
+    /**
+     * The owner read the accessibility disclosure and agreed (Google Play's prominent-disclosure rule).
+     * Until then the service stays idle even if accessibility was switched on in system settings.
+     */
+    var accessibilityConsent: Boolean
+        get() = prefs.getLong(K_CONSENT, 0L) > 0L
+        set(v) = prefs.edit().putLong(K_CONSENT, if (v) System.currentTimeMillis() else 0L).apply()
+
     fun policyConfig(): PolicyConfig = PolicyConfig(
         sensitiveApps = sensitiveApps,
         destructive = destructive,
@@ -82,6 +90,7 @@ class Settings private constructor(context: Context) {
 
     companion object {
         const val K_SERVER = "server"
+        const val K_CONSENT = "a11y_consent_at"
         const val K_TOKEN = "token"
         const val K_DEVICE = "device"
         const val K_PAUSED = "paused"

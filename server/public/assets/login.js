@@ -9,9 +9,10 @@
     bad_code: "가입 코드가 맞지 않아요.",
     too_many_signups: "이 인터넷에서 오늘 가입을 너무 많이 했어요. 내일 다시 해 주세요.",
     mismatch: "비밀번호 확인이 달라요.",
+    must_agree: "이용약관·개인정보처리방침 동의가 필요해요.",
   };
   const $ = (id) => document.getElementById(id);
-  const signupErrors = ["taken", "bad_username", "weak_password", "bad_code", "too_many_signups"];
+  const signupErrors = ["taken", "bad_username", "weak_password", "bad_code", "too_many_signups", "must_agree"];
 
   function show(view) {
     const signup = view === "signup";
@@ -42,6 +43,10 @@
   });
   $("suUser").addEventListener("input", (e) => (e.target.value = e.target.value.toLowerCase()));
   $("user").addEventListener("input", (e) => (e.target.value = e.target.value.toLowerCase()));
+  // The browser shows this message itself and blocks sending while the two passwords differ.
+  const matchCheck = () => $("suPw2").setCustomValidity($("suPw2").value && $("suPw").value !== $("suPw2").value ? messages.mismatch : "");
+  $("suPw").addEventListener("input", matchCheck);
+  $("suPw2").addEventListener("input", matchCheck);
   $("signupForm").addEventListener("submit", (e) => {
     if ($("suPw").value !== $("suPw2").value) {
       e.preventDefault();

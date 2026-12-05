@@ -53,19 +53,23 @@ jobs:
           SONBAL_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SONBAL_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SONBAL_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease
 
-      - name: Collect APK
+      - name: Collect APK and AAB
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/sonbal.apk"
-          sha256sum "$RUNNER_TEMP/sonbal.apk" | tee "$RUNNER_TEMP/sonbal.apk.sha256"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/mano.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/mano.aab"
+          cd "$RUNNER_TEMP" && sha256sum mano.apk mano.aab | tee mano.sha256
+          # Show which key signed the bundle (Play rejects debug-signed uploads).
+          keytool -printcert -jarfile mano.aab | grep -E "Owner|SHA256:" | head -3
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sonbal-apk
+          name: mano-app
           path: |
-            ${{ runner.temp }}/sonbal.apk
-            ${{ runner.temp }}/sonbal.apk.sha256
+            ${{ runner.temp }}/mano.apk
+            ${{ runner.temp }}/mano.aab
+            ${{ runner.temp }}/mano.sha256
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
@@ -81,8 +85,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            ${{ runner.temp }}/sonbal.apk
-            ${{ runner.temp }}/sonbal.apk.sha256
+            ${{ runner.temp }}/mano.apk
+            ${{ runner.temp }}/mano.aab
+            ${{ runner.temp }}/mano.sha256
           generate_release_notes: true
 
   e2e:

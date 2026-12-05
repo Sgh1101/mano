@@ -25,7 +25,7 @@
   ],
   "vars": {
     // Where the pairing page sends people to download the Android app.
-    "APK_URL": "https://github.com/Sgh1101/sonbal/releases/latest/download/sonbal.apk",
+    "APK_URL": "https://github.com/Sgh1101/sonbal/releases/latest/download/mano.apk",
     // Extra browser origins allowed to call /mcp and /api/v1 (comma separated, "*" for any).
     "ALLOWED_ORIGINS": ""
   }

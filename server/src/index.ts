@@ -57,7 +57,7 @@ async function readForm(req: Request): Promise<{ fields: Record<string, string>;
   if (type.includes("application/json")) {
     const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const fields: Record<string, string> = {};
-    for (const [k, v] of Object.entries(b ?? {})) if (typeof v === "string") fields[k] = v;
+    for (const [k, v] of Object.entries(b ?? {})) if (typeof v === "string" || typeof v === "boolean") fields[k] = String(v);
     return { fields, form: false };
   }
   const f = await req.formData().catch(() => null);
@@ -74,14 +74,15 @@ function formError(form: boolean, page: string, error: string, status: number): 
     : u.json({ error }, { status });
 }
 
-async function loginOrSignup(req: Request, env: Env, p: "/login" | "/signup"): Promise<Response> {
+async function loginOrSignup(req: Request, env: Env, p: "/login" | "/signup" | "/account/delete"): Promise<Response> {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const { fields, form } = await readForm(req);
-  const page = "/login"; // login.js opens the sign-up form for sign-up errors
+  const page = p === "/account/delete" ? "/account/delete" : "/login"; // login.js opens the sign-up form for sign-up errors
   const username = u.normalizeUsername(fields.username);
   if (!username) return formError(form, page, p === "/signup" ? "bad_username" : "wrong_password", p === "/signup" ? 400 : 401);
   if (p === "/signup") {
     if ((fields.password ?? "").length < 8) return formError(form, page, "weak_password", 400);
+    if (fields.agree !== "1" && fields.agree !== "true") return formError(form, page, "must_agree", 400);
     if (env.SIGNUP_CODE && !(await u.safeEqual(fields.code ?? "", env.SIGNUP_CODE))) {
       return formError(form, page, "bad_code", 403);
     }
@@ -113,10 +114,15 @@ export default {
         signup: true,
         signupCode: !!env.SIGNUP_CODE,
         apkUrl: env.APK_URL ?? "",
+        operator: env.OPERATOR_NAME ?? "",
+        contact: env.CONTACT_EMAIL ?? "",
       });
     }
     if (p === "/login" && req.method !== "GET" && req.method !== "HEAD") return loginOrSignup(req, env, "/login");
     if (p === "/signup") return loginOrSignup(req, env, "/signup");
+    if (p === "/account/delete" && req.method === "POST") return loginOrSignup(req, env, "/account/delete");
+    if (p === "/account/delete") return asset(env, req, "/delete-account");
+    if (p === "/privacy" || p === "/terms") return asset(env, req, p);
     if (p === "/api/v1/guide") {
       return new Response(agentGuide(url.origin), {
         headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" },

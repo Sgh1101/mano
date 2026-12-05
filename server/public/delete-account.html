@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <title>마노 계정 삭제</title>
+  <link rel="icon" href="/icons/icon.svg">
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="center">
+  <main class="card narrow">
+    <div class="mark"><img src="/icons/icon.svg" alt=""><span>마노</span></div>
+    <h1>계정 삭제</h1>
+    <p class="lead">마노(Mano) 계정과 모든 데이터(공기계 연결, AI 주소, 승인 요청, 활동 기록, 알림 설정)를 즉시 영구 삭제해요. 되돌릴 수 없어요.</p>
+    <p id="done" class="callout info hidden">계정과 데이터를 모두 지웠어요. 공기계의 마노 앱도 지워 주세요.</p>
+    <form id="delForm" method="post" action="/account/delete">
+      <label for="user">아이디</label>
+      <input id="user" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <label for="pw">비밀번호</label>
+      <input id="pw" name="password" type="password" autocomplete="current-password" required>
+      <p id="error" class="err hidden"></p>
+      <button class="bad big mt" type="submit">계정과 데이터 모두 삭제</button>
+    </form>
+    <p class="note mt">비밀번호를 잊었다면 <span data-contact>운영자</span>에게 아이디와 함께 삭제를 요청하세요. 자세한 내용은 <a href="/privacy">개인정보처리방침</a>에 있어요.</p>
+  </main>
+  <script src="/assets/legal.js"></script>
+</body>
+</html>

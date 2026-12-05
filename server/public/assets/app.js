@@ -492,6 +492,18 @@
     } else toast(res.status === 403 ? "지금 비밀번호가 맞지 않아요" : "바꾸지 못했어요");
   });
 
+  $("btnDeleteAccount").addEventListener("click", async () => {
+    if (!confirm("정말 계정과 모든 데이터를 지울까요? 되돌릴 수 없어요.")) return;
+    const res = await fetch("/owner/api/delete-account", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-Sonbal": "1" },
+      body: JSON.stringify({ password: $("delPw").value }),
+    });
+    if (res.ok) location.href = "/account/delete?done=1";
+    else toast(res.status === 403 ? "비밀번호가 맞지 않아요" : "삭제하지 못했어요");
+  });
+
   $("btnPickleBrief").addEventListener("click", () => copyText(pickleBrief(), "안내문을 복사했어요. 피클 채팅창에 붙여 넣으세요"));
   $("btnPickleToken").addEventListener("click", () => copyText(state.agent.token, "토큰을 복사했어요. 피클이 물어볼 때 붙여 넣으세요"));
 

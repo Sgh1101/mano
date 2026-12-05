@@ -4,4 +4,8 @@
     <string name="accessibility_label">마노 (AI 비서의 손)</string>
     <string name="accessibility_summary">AI 비서가 이 폰의 화면을 읽고 대신 누를 수 있게 해요.</string>
     <string name="accessibility_description">마노는 내가 연결한 AI 비서가 이 공기계를 대신 조작하게 해 주는 앱이에요.\n\n• 화면 내용 읽기: AI가 지금 화면에 무엇이 있는지 알 수 있어요. 비밀번호 칸은 읽지 않고, 주민등록번호·카드번호는 가린 뒤 보내요.\n• 대신 누르기·입력하기: AI가 버튼을 누르고 글자를 입력해요.\n• 스크린샷: AI와 주인에게 화면 사진을 보내요 (안드로이드 11 이상).\n\n결제·주문·송금 버튼, 본인인증 단계는 주인이 자기 폰에서 승인해야만 진행돼요. 비밀번호·PIN은 AI가 절대 입력하지 않아요.\n\n데이터는 내가 만든 서버(내 Cloudflare 계정)로만 전송돼요.</string>
+    <string name="disclosure_title">접근성 권한 사용 안내</string>
+    <string name="disclosure_body">마노는 안드로이드 접근성 서비스(AccessibilityService) API를 사용해요. 마노는 장애인 보조 도구가 아니라, 내가 연결한 AI 비서가 이 공기계를 대신 조작하게 해 주는 앱이에요.\n\n• 무엇을 읽나요: AI나 내가 요청할 때 지금 화면의 글자·버튼 목록과 화면 사진을 읽어요.\n\n• 어디로 보내나요: 내 마노 계정 서버를 거쳐, 내가 연결한 AI(예: Claude, 그록, 피클)에게만 보내요. 광고나 판매에 쓰지 않아요.\n\n• 무엇을 하나요: AI 대신 화면을 탭·입력·스크롤해요.\n\n• 지키는 것: 비밀번호 칸은 읽지 않고 사진에서도 가려요. 주민등록번호·카드번호는 가린 뒤 보내요. 결제·본인인증은 내 승인 없이는 진행되지 않고, 비밀번호·PIN은 AI가 절대 입력할 수 없어요.\n\n동의하지 않으면 마노를 쓸 수 없어요. 동의한 뒤에도 설정 → 접근성에서 마노를 끄면 언제든 멈춰요.</string>
+    <string name="disclosure_agree">동의</string>
+    <string name="disclosure_decline">동의 안 함</string>
 </resources>

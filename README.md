@@ -154,7 +154,7 @@ cd android && ./gradlew :app:assembleDebug :fixture:assembleDebug && cd .. && no
 GitHub Actions가 서버·앱 코드가 바뀔 때마다 서버 테스트, APK 빌드(단위 테스트·lint), 에뮬레이터 종단 테스트를 돌려요.
 종단 테스트는 진짜 안드로이드 14 에뮬레이터에서 페어링 → 화면 읽기 → 결제 버튼 승인/거절 → 비밀번호·전화 링크 차단 →
 일시정지 → 마노 자신 조작 차단까지 확인해요.
-`v*` 태그를 푸시하면 릴리스에 `sonbal.apk`가 올라가요. 업데이트가 덮어 설치되려면 같은 서명 키가 필요하니,
+`v*` 태그를 푸시하면 릴리스에 `mano.apk`(직접 설치용)와 `mano.aab`(플레이 스토어용)가 올라가요. 업데이트가 덮어 설치되려면 같은 서명 키가 필요하니,
 저장소 시크릿 `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`를 설정하세요
 (없으면 매번 다른 임시 키로 서명돼요).
 

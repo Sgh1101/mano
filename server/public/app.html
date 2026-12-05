@@ -212,6 +212,13 @@
         <input id="pwNext" type="password" autocomplete="new-password">
         <div class="row mt"><button class="primary" id="btnPassword">바꾸기</button></div>
       </details>
+      <details>
+        <summary>계정 삭제</summary>
+        <p class="muted">공기계 연결, AI 주소, 승인 요청, 활동 기록, 알림 설정까지 모두 즉시 영구 삭제돼요. 되돌릴 수 없어요.</p>
+        <label for="delPw">비밀번호 확인</label>
+        <input id="delPw" type="password" autocomplete="current-password">
+        <div class="row mt"><button class="bad" id="btnDeleteAccount">계정과 데이터 모두 삭제</button></div>
+      </details>
     </section>
 
     <!-- Log -->
@@ -223,7 +230,7 @@
       <div id="log" class="log"></div>
     </section>
 
-    <p class="foot"><span id="version"></span> · <a href="https://github.com/Sgh1101/sonbal" target="_blank" rel="noreferrer">GitHub</a></p>
+    <p class="foot"><span id="version"></span> · <a href="/privacy">개인정보처리방침</a> · <a href="/terms">이용약관</a> · <a href="https://github.com/Sgh1101/sonbal" target="_blank" rel="noreferrer">GitHub</a></p>
   </main>
 
   <script src="/assets/app.js"></script>

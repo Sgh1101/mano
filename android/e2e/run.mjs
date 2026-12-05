@@ -17,7 +17,9 @@ const PORT = 8787;
 const BASE = `http://127.0.0.1:${PORT}`;
 const FROM_EMULATOR = `http://10.0.2.2:${PORT}`;
 const PASSWORD = "e2e-password-123";
-const APP = "io.github.sgh1101.sonbal";
+const APP = "io.github.sgh1101.mano";
+// Classes keep the original namespace; only the application id changed.
+const CLS = "io.github.sgh1101.sonbal";
 const SHOP = "io.github.sgh1101.sonbal.fixture";
 const OUT = process.env.E2E_OUT || join(ROOT, "android", "e2e", "out");
 // CI installs the minified release build; locally the debug build is fine.
@@ -191,7 +193,7 @@ async function login() {
   const r = await fetch(`${BASE}/signup`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: `username=e2e_owner&password=${encodeURIComponent(PASSWORD)}`,
+    body: `username=e2e_owner&password=${encodeURIComponent(PASSWORD)}&agree=1`,
     redirect: "manual",
   });
   assert.equal(r.status, 303, "sign-up");
@@ -245,7 +247,20 @@ async function pair() {
     throw e;
   }
   log(`phone paired (${taps} tap${taps === 1 ? "" : "s"} on the dialog)`);
-  await adb("shell", "settings", "put", "secure", "enabled_accessibility_services", `${APP}/${APP}.agent.AgentService`);
+  // After pairing the app shows the accessibility disclosure (Google Play's prominent-disclosure rule);
+  // the service stays idle until the owner taps "동의".
+  let consentTaps = 0;
+  await until("accessibility consent", async () => {
+    const sc = await uiDump();
+    if (await dismissAnr(sc)) return false;
+    if (await tapNode(sc, (n) => n.package === APP && n["resource-id"] === "android:id/button1" && n.text === "동의")) {
+      consentTaps++;
+      return false;
+    }
+    return consentTaps > 0;
+  }, 60_000, 2_000);
+  log("accessibility disclosure accepted");
+  await adb("shell", "settings", "put", "secure", "enabled_accessibility_services", `${APP}/${CLS}.agent.AgentService`);
   await adb("shell", "settings", "put", "secure", "accessibility_enabled", "1");
   await until("phone online", async () => (await owner("state")).device?.online, 60_000);
   log("phone online");
@@ -335,9 +350,9 @@ async function scenario() {
   log(`home screen readable: ${!/no readable elements/i.test(r.text)}`);
 
   // The AI may not operate Sonbal itself, e.g. flip its own "AI 조작 허용" switch.
-  await adb("shell", `am start -W -n ${APP}/.ui.MainActivity`);
+  await adb("shell", `am start -W -n ${APP}/${CLS}.ui.MainActivity`);
   r = await tool("phone_screen", { screenshot: false });
-  assert.match(r.text, /App: .*\(io\.github\.sgh1101\.sonbal\)/);
+  assert.match(r.text, /App: .*\(io\.github\.sgh1101\.mano\)/);
   i = elementIndex(r.text, /^switch /);
   r = await tool("phone_tap", { element: i });
   assert.match(r.text, /BLOCKED/);
@@ -349,7 +364,7 @@ async function scenario() {
 
   // Pictures of Sonbal's own screen, light and dark, for checking the design.
   try {
-    await adb("shell", `am start -W -n ${APP}/.ui.MainActivity`);
+    await adb("shell", `am start -W -n ${APP}/${CLS}.ui.MainActivity`);
     await sleep(800);
     await deviceShot("app-light-top");
     await sh("input swipe 384 1000 384 250 400");
@@ -357,7 +372,7 @@ async function scenario() {
     await deviceShot("app-light-more");
     await sh("cmd uimode night yes");
     await sleep(1500);
-    await adb("shell", `am start -W -n ${APP}/.ui.MainActivity`);
+    await adb("shell", `am start -W -n ${APP}/${CLS}.ui.MainActivity`);
     await sleep(800);
     await deviceShot("app-dark-top");
     await sh("cmd uimode night no");

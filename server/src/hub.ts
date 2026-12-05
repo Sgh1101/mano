@@ -155,6 +155,7 @@ export class Hub extends DurableObject<Env> {
       }
       if (p === "/login") return await this.login(req, false);
       if (p === "/signup") return await this.login(req, true);
+      if (p === "/account/delete") return await this.deleteByPassword(req);
       if (p === "/logout") return await this.logout(req);
       if (p.startsWith("/login/link/")) return await this.loginLink(req, p.slice("/login/link/".length));
       if (p === "/mcp" || p.startsWith("/mcp/")) return await this.mcp(req, p);
@@ -170,6 +171,40 @@ export class Hub extends DurableObject<Env> {
 
   private configured(): boolean {
     return !!this.kvGet<u.PasswordRecord>("password");
+  }
+
+  /** Account deletion: unpair the phone, then erase every row this account has (no backups are kept). */
+  private async deleteEverything(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.send(JSON.stringify({ t: "bye", reason: "account_deleted" }));
+        ws.close(4001, "account deleted");
+      } catch {
+        /* ignore */
+      }
+    }
+    this.recentShots.clear();
+    await this.ctx.storage.deleteAll();
+    this.migrate();
+  }
+
+  /** The public deletion page posts username + password here (via the router). */
+  private async deleteByPassword(req: Request): Promise<Response> {
+    if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+    const form = req.headers.get("X-Mano-Form") === "1";
+    const done = (q: string, status: number) =>
+      form ? new Response(null, { status: 303, headers: { Location: `/account/delete?${q}` } }) : u.json({ result: q }, { status });
+    const ip = this.clientIp(req);
+    if (this.loginBlocked(ip)) return done("error=too_many_attempts", 429);
+    const b = (await req.json().catch(() => ({}))) as Json;
+    const rec = this.kvGet<u.PasswordRecord>("password");
+    const ok = await u.checkPassword(typeof b.password === "string" ? b.password : "", rec ?? (await u.hashPassword("no-such-account")));
+    if (!rec || !ok) {
+      this.recordLoginFail(ip);
+      return done("error=wrong_password", 401);
+    }
+    await this.deleteEverything();
+    return done("done=1", 200);
   }
 
   /** A new secret for this account: the account id, then random characters. */
@@ -731,6 +766,7 @@ export class Hub extends DurableObject<Env> {
       this.kvSet("password", await u.hashPassword(password));
       this.kvSet("username", username);
       this.kvSet("createdAt", Date.now());
+      this.kvSet("agreedAt", Date.now()); // terms + privacy policy + 14 or older (checked by the router)
       return this.startSession(req, form ? "/app" : null);
     }
     const ip = this.clientIp(req);
@@ -1079,6 +1115,19 @@ export class Hub extends DurableObject<Env> {
         }
       }
       return u.json({ ok: true });
+    }
+
+    if (p === "delete-account" && method === "POST") {
+      const b = await body();
+      const rec = this.kvGet<u.PasswordRecord>("password");
+      if (!rec || !(await u.checkPassword(typeof b.password === "string" ? b.password : "", rec))) {
+        return u.json({ error: "wrong_password" }, { status: 403 });
+      }
+      await this.deleteEverything();
+      return u.json(
+        { ok: true },
+        { headers: { "Set-Cookie": `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` } },
+      );
     }
 
     if (p === "password" && method === "POST") {

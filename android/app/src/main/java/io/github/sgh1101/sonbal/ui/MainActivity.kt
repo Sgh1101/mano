@@ -102,6 +102,49 @@ class MainActivity : Activity() {
         renderStatus()
         renderPairing()
         renderChecklist()
+        // Accessibility switched on in system settings without reading the disclosure first: ask now.
+        if (!settings.accessibilityConsent && isServiceEnabled() && disclosureDialog == null && pairDialog == null) {
+            showAccessibilityDisclosure(openSettingsAfter = false)
+        }
+    }
+
+    // ------------------------------------------------------------------ accessibility disclosure
+
+    private var disclosureDialog: AlertDialog? = null
+
+    /**
+     * Prominent disclosure for the AccessibilityService API (Google Play User Data policy): what is read,
+     * why, where it goes, and an explicit "동의". Shown before the owner is sent to accessibility settings.
+     */
+    private fun showAccessibilityDisclosure(openSettingsAfter: Boolean) {
+        if (disclosureDialog?.isShowing == true) return
+        disclosureDialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.disclosure_title))
+            .setMessage(getString(R.string.disclosure_body))
+            .setCancelable(false)
+            .setPositiveButton(getString(R.string.disclosure_agree)) { _, _ ->
+                settings.accessibilityConsent = true
+                ActivityLog.add(this, "주인", "접근성 사용 안내에 동의")
+                AgentService.instance?.onPairingChanged()
+                renderChecklist()
+                renderStatus()
+                if (openSettingsAfter && !isServiceEnabled()) openScreen(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .setNegativeButton(getString(R.string.disclosure_decline)) { _, _ ->
+                toast("동의하지 않으면 AI가 이 폰을 조작할 수 없어요. 언제든 체크리스트에서 다시 볼 수 있어요.")
+            }
+            .setOnDismissListener { disclosureDialog = null }
+            .show()
+    }
+
+    /** The paired server, or the default one this build was made for. */
+    private fun serverBase(): String = settings.serverUrl.ifEmpty { BuildConfig.DEFAULT_SERVER }.trimEnd('/')
+
+    private fun openWeb(path: String) = openScreen(Intent(Intent.ACTION_VIEW, Uri.parse(serverBase() + path)))
+
+    private fun openAccessibilitySettings() {
+        if (settings.accessibilityConsent) openScreen(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS))
+        else showAccessibilityDisclosure(openSettingsAfter = true)
     }
 
     override fun onStop() {
@@ -113,6 +156,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         // onSaveInstanceState already ran, so dismissing here does not lose the pending link.
         pairDialog?.dismiss()
+        disclosureDialog?.dismiss()
         ui.cancel()
         super.onDestroy()
     }
@@ -221,6 +265,17 @@ class MainActivity : Activity() {
             })
         })
 
+        // About: policies and account deletion (Google Play asks for both inside the app)
+        content.addView(card().apply {
+            addView(title("정보"))
+            addView(muted("마노 서버: ${PairLink.hostOf(serverBase())}"))
+            val links = row()
+            links.addView(button("개인정보처리방침") { openWeb("/privacy") })
+            links.addView(button("이용약관") { openWeb("/terms") })
+            addView(links)
+            addView(button("계정 삭제") { openWeb("/account/delete") })
+        })
+
         // Activity log
         content.addView(card().apply {
             addView(title("최근 활동", "이 폰에만 저장돼요"))
@@ -260,7 +315,8 @@ class MainActivity : Activity() {
         val paired = settings.isPaired
         val (color, title, detail) = when {
             !paired -> Triple(Palette.gray, "연결이 필요해요", "아래 '서버와 연결'을 먼저 해 주세요.")
-            !serviceOn -> Triple(Palette.amber, "접근성 권한을 켜 주세요", "준비 체크리스트의 첫 항목을 눌러요.")
+            !settings.accessibilityConsent -> Triple(Palette.amber, "접근성 사용 안내에 동의해 주세요", "준비 체크리스트의 첫 항목을 눌러요.")
+            !serviceOn -> Triple(Palette.amber, "접근성 권한을 켜 주세요", "준비 체크리스트의 두 번째 항목을 눌러요.")
             st.link == Link.REJECTED -> Triple(Palette.red, "다시 연결해 주세요", st.detail)
             st.localPaused -> Triple(Palette.blue, "AI 일시정지됨 (이 폰)", "위 스위치나 알림에서 다시 허용할 수 있어요.")
             st.consolePaused -> Triple(Palette.blue, "AI 일시정지됨 (관리 페이지)", "관리 페이지에서 다시 허용할 수 있어요.")
@@ -286,9 +342,10 @@ class MainActivity : Activity() {
             })
             box.addView(muted("관리 페이지: ${settings.serverUrl}/app").apply { setPadding(0, dp(8), 0, 0) })
         } else {
-            box.addView(bullet("1", Palette.accent, "집 서버 관리 페이지(…workers.dev/app)에서 ‘연결 QR 만들기’를 눌러요."))
+            box.addView(bullet("1", Palette.accent, "내 폰에서 마노 관리 페이지(${PairLink.hostOf(serverBase())})에 가입·로그인하고 ‘연결 QR 만들기’를 눌러요."))
             box.addView(bullet("2", Palette.accent, "이 폰 카메라로 QR을 찍고 ‘마노 앱에서 연결하기’를 눌러요."))
             box.addView(muted("카메라가 안 되면 연결 링크를 복사해서 아래에 붙여넣어도 돼요.").apply { setPadding(0, dp(6), 0, 0) })
+            box.addView(button("처음이에요: 가입 페이지 열기", primary = true) { openWeb("/login#signup") })
         }
         val field = input("sonbal://pair?… 또는 https://…/p/…")
         val buttons = row()
@@ -318,6 +375,14 @@ class MainActivity : Activity() {
         box.removeAllViews()
         box.addView(title("준비 체크리스트", "처음 한 번만"))
 
+        val consent = settings.accessibilityConsent
+        box.addView(item(
+            ok = consent,
+            title = "접근성 사용 안내 읽고 동의",
+            sub = if (consent) "동의했어요. 마노가 화면을 읽고 대신 누를 수 있어요." else "마노가 화면에서 무엇을 읽고 어디로 보내는지 확인하고 동의해요.",
+            actions = listOf("안내 보기" to { showAccessibilityDisclosure(openSettingsAfter = false) }).takeIf { !consent }.orEmpty(),
+        ))
+
         val serviceEnabled = isServiceEnabled()
         val serviceRunning = AgentService.instance != null
         box.addView(item(
@@ -329,7 +394,7 @@ class MainActivity : Activity() {
                 else -> "설정 → 접근성 → 설치된 앱(설치된 서비스) → 마노 → 사용. 회색으로 막혀 있으면 ‘앱 정보 열기’ → ⋮ → 제한된 설정 허용."
             },
             actions = listOf(
-                "접근성 설정 열기" to { openScreen(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                "접근성 설정 열기" to { openAccessibilitySettings() },
                 "앱 정보 열기" to { openScreen(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
             ).takeIf { !(serviceEnabled && serviceRunning) }.orEmpty(),
         ))
@@ -443,6 +508,7 @@ class MainActivity : Activity() {
                     ActivityLog.add(this@MainActivity, "주인", "${PairLink.hostOf(link.server)} 에 연결")
                     AgentService.instance?.onPairingChanged()
                     toast("연결됐어요! 접근성 권한까지 켜면 끝이에요.")
+                    if (!settings.accessibilityConsent) showAccessibilityDisclosure(openSettingsAfter = true)
                 }
                 is PairingClient.Result.Failed -> {
                     AlertDialog.Builder(this@MainActivity).setTitle("연결 실패").setMessage(r.message).setPositiveButton("확인", null).show()

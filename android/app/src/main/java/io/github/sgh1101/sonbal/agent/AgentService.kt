@@ -85,6 +85,11 @@ class AgentService : AccessibilityService(), RelayClient.Listener {
     // ------------------------------------------------------------------ connection
 
     private fun connect() {
+        if (!settings.accessibilityConsent) {
+            relay.stop()
+            AgentState.setLink(Link.NOT_PAIRED, "마노 앱을 열어 접근성 사용 안내에 동의해 주세요.")
+            return
+        }
         val token = settings.token
         if (settings.serverUrl.isEmpty() || token == null) {
             relay.stop()

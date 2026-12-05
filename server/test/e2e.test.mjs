@@ -259,20 +259,21 @@ test("sign-up, login, CSRF and session", async () => {
   const json = (path, body) =>
     fetch(`${BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   // sign-up rules
-  assert.equal((await json("/signup", { username: "a", password: PASSWORD })).status, 400, "username too short");
-  assert.equal((await json("/signup", { username: "tester", password: "short" })).status, 400, "password too short");
+  assert.equal((await json("/signup", { username: "a", password: PASSWORD, agree: true })).status, 400, "username too short");
+  assert.equal((await json("/signup", { username: "tester", password: "short", agree: true })).status, 400, "password too short");
+  assert.equal((await json("/signup", { username: "tester", password: PASSWORD })).status, 400, "terms must be accepted");
   // form sign-up logs straight in
   r = await fetch(`${BASE}/signup`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: `username=Tester&password=${encodeURIComponent(PASSWORD)}`,
+    body: `username=Tester&password=${encodeURIComponent(PASSWORD)}&agree=1`,
     redirect: "manual",
   });
   assert.equal(r.status, 303);
   assert.equal(r.headers.get("location"), "/app");
   assert.match(r.headers.get("set-cookie"), /__Host-sonbal=/);
   // the same username cannot be taken twice (usernames are case-insensitive)
-  r = await json("/signup", { username: "TESTER", password: "another-password" });
+  r = await json("/signup", { username: "TESTER", password: "another-password", agree: true });
   assert.equal(r.status, 409);
   // login: wrong password, unknown user, then right
   assert.equal((await json("/login", { username: "tester", password: "nope-nope-nope" })).status, 401);
@@ -306,7 +307,7 @@ test("accounts are isolated from each other", async () => {
   const r = await fetch(`${BASE}/signup`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "other_user", password: "other-password-1" }),
+    body: JSON.stringify({ username: "other_user", password: "other-password-1", agree: true }),
   });
   assert.equal(r.status, 200);
   const otherCookie = r.headers.get("set-cookie").split(";")[0];
@@ -721,4 +722,41 @@ test("unpairing closes the phone connection", async () => {
   assert.equal(s.body.device, null);
   const t = await modernRpc("tools/call", { name: "phone_screen", arguments: {} });
   assert.match(t.body.result.content[0].text, /PHONE OFFLINE/);
+});
+
+test("privacy policy, terms and account deletion", async () => {
+  for (const [path, text] of [["/privacy", /개인정보처리방침/], ["/terms", /이용약관/], ["/account/delete", /계정 삭제/]]) {
+    const r = await fetch(`${BASE}${path}`);
+    assert.equal(r.status, 200, path);
+    assert.match(await r.text(), text);
+  }
+  const json = (path, body, headers = {}) =>
+    fetch(`${BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+  // web deletion page: wrong password keeps the account, right password deletes it
+  let r = await json("/signup", { username: "leaver", password: "leaver-pass-1", agree: true });
+  assert.equal(r.status, 200);
+  const c = r.headers.get("set-cookie").split(";")[0];
+  r = await json("/account/delete", { username: "leaver", password: "nope-nope-nope" });
+  assert.equal(r.status, 401);
+  assert.equal((await fetch(`${BASE}/owner/api/state`, { headers: { Cookie: c } })).status, 200);
+  r = await fetch(`${BASE}/account/delete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "username=leaver&password=leaver-pass-1",
+    redirect: "manual",
+  });
+  assert.equal(r.status, 303);
+  assert.match(r.headers.get("location"), /done=1/);
+  assert.equal((await fetch(`${BASE}/owner/api/state`, { headers: { Cookie: c } })).status, 401, "sessions are gone");
+  assert.equal((await json("/login", { username: "leaver", password: "leaver-pass-1" })).status, 401, "the account is gone");
+  // the username can be used again
+  r = await json("/signup", { username: "leaver", password: "fresh-pass-22", agree: true });
+  assert.equal(r.status, 200);
+  // console deletion (password-checked)
+  const c2 = r.headers.get("set-cookie").split(";")[0];
+  r = await json("/owner/api/delete-account", { password: "wrong-wrong-1" }, { Cookie: c2, "X-Sonbal": "1" });
+  assert.equal(r.status, 403);
+  r = await json("/owner/api/delete-account", { password: "fresh-pass-22" }, { Cookie: c2, "X-Sonbal": "1" });
+  assert.equal(r.status, 200);
+  assert.equal((await fetch(`${BASE}/owner/api/state`, { headers: { Cookie: c2 } })).status, 401);
 });
