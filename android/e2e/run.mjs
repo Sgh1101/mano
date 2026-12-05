@@ -179,8 +179,7 @@ async function startServer() {
   const persist = mkdtempSync(join(tmpdir(), "sonbal-e2e-"));
   wrangler = spawn(
     "npx",
-    ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--var", `SETUP_PASSWORD:${PASSWORD}`,
-      "--persist-to", persist, "--log-level", "warn", "--show-interactive-dev-session=false"],
+    ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist, "--log-level", "warn", "--show-interactive-dev-session=false"],
     { cwd: join(ROOT, "server"), stdio: ["ignore", "inherit", "inherit"], detached: true },
   );
   await until("relay server", async () => (await fetch(`${BASE}/api/info`)).ok, 120_000);
@@ -188,13 +187,14 @@ async function startServer() {
 }
 
 async function login() {
-  const r = await fetch(`${BASE}/login`, {
+  // Each owner has an account; the test signs one up (that also logs in).
+  const r = await fetch(`${BASE}/signup`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: `password=${encodeURIComponent(PASSWORD)}`,
+    body: `username=e2e_owner&password=${encodeURIComponent(PASSWORD)}`,
     redirect: "manual",
   });
-  assert.equal(r.status, 303, "login");
+  assert.equal(r.status, 303, "sign-up");
   cookie = r.headers.get("set-cookie").split(";")[0];
   const s = await owner("state");
   mcpPath = new URL(s.agent.mcpUrl).pathname;

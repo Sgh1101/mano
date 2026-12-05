@@ -239,6 +239,12 @@
     $("btnUnpair").classList.toggle("hidden", !s.device);
   }
 
+  function renderAccount() {
+    const name = state.account && state.account.username;
+    $("whoami").textContent = name ? "@" + name : "";
+    if (name) $("accountInfo").textContent = "@" + name + " · 비밀번호를 바꾸면 다른 기기는 로그아웃돼요";
+  }
+
   function renderAgent() {
     const a = state.agent;
     $("mcpUrl").value = a.mcpUrl;
@@ -278,6 +284,7 @@
       renderRequests();
       renderPairing();
       renderAgent();
+      renderAccount();
       renderPush();
       renderLog();
       $("version").textContent = "server v" + state.version;
@@ -468,6 +475,23 @@
   }
   $("btnGrokUrl").addEventListener("click", () => copyText(state.agent.mcpUrl, "주소를 복사했어요. Grok 커넥터에 붙여 넣으세요"));
   $("btnGrokPrompt").addEventListener("click", () => copyText(rolePrompt(), "첫 프롬프트를 복사했어요. 그록봇에 붙여 넣으세요"));
+  $("btnPassword").addEventListener("click", async () => {
+    const current = $("pwCurrent").value;
+    const next = $("pwNext").value;
+    if (next.length < 8) return toast("새 비밀번호는 8자 이상이어야 해요");
+    const res = await fetch("/owner/api/password", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-Sonbal": "1" },
+      body: JSON.stringify({ current, next }),
+    });
+    if (res.ok) {
+      $("pwCurrent").value = "";
+      $("pwNext").value = "";
+      toast("비밀번호를 바꿨어요");
+    } else toast(res.status === 403 ? "지금 비밀번호가 맞지 않아요" : "바꾸지 못했어요");
+  });
+
   $("btnPickleBrief").addEventListener("click", () => copyText(pickleBrief(), "안내문을 복사했어요. 피클 채팅창에 붙여 넣으세요"));
   $("btnPickleToken").addEventListener("click", () => copyText(state.agent.token, "토큰을 복사했어요. 피클이 물어볼 때 붙여 넣으세요"));
 

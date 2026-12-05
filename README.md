@@ -68,8 +68,10 @@ AI가 쓸 수 있는 도구 (MCP tools / REST):
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Sgh1101/sonbal/tree/main/server)
 
 1. 버튼을 누르고 Cloudflare에 가입·로그인해요 (무료, 카드 등록 없음).
-2. `SETUP_PASSWORD`에 관리 페이지 비밀번호를 넣어요 (12자 이상, 다른 데서 안 쓰는 것).
-3. 배포가 끝나면 `https://sonbal.<내계정>.workers.dev/app` 이 내 관리 페이지예요. 주인 폰 홈 화면에 추가해 두세요.
+2. `SIGNUP_CODE`(가입 코드)는 선택이에요. 정하면 그 코드를 아는 사람만 가입할 수 있고, 비우면 누구나 가입해요.
+3. 배포가 끝나면 `https://sonbal.<내계정>.workers.dev/app` 에서 **가입하기** → 아이디·비밀번호를 정해요. 주인 폰 홈 화면에 추가해 두세요.
+
+> 서버 하나를 여러 사람이 같이 써도 돼요. 가입한 사람마다 공기계·AI 주소·승인 요청·기록이 완전히 따로예요.
 
 <details>
 <summary>버튼 대신 터미널로 배포하기</summary>
@@ -78,8 +80,8 @@ AI가 쓸 수 있는 도구 (MCP tools / REST):
 git clone https://github.com/Sgh1101/sonbal && cd sonbal/server
 npm ci
 npx wrangler login
-npx wrangler secret put SETUP_PASSWORD   # 관리 페이지 비밀번호
 npx wrangler deploy
+npx wrangler secret put SIGNUP_CODE      # (선택) 가입 코드: 이걸 아는 사람만 가입
 ```
 </details>
 

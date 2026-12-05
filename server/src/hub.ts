@@ -93,6 +93,8 @@ export class Hub extends DurableObject<Env> {
   private recentShots = new Map<string, Uint8Array>();
   private pending = new Map<string, (r: PhoneResult) => void>();
   private waiters = new Map<string, Set<() => void>>();
+  /** This account's id (set by the router on every request); every secret handed out starts with it. */
+  private acct = "";
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -143,13 +145,16 @@ export class Hub extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const p = url.pathname;
+    const acct = req.headers.get("X-Mano-Acct");
+    if (u.isAcct(acct)) this.acct = acct;
     try {
       if (p === "/device/ws") return await this.deviceSocket(req);
       if (p === "/api/device/pair") return await this.pairDevice(req);
       if (p === "/api/info") {
         return u.json({ name: "sonbal", version: u.SERVER_VERSION, configured: this.configured(), apkUrl: this.env.APK_URL ?? "" });
       }
-      if (p === "/login") return await this.login(req);
+      if (p === "/login") return await this.login(req, false);
+      if (p === "/signup") return await this.login(req, true);
       if (p === "/logout") return await this.logout(req);
       if (p.startsWith("/login/link/")) return await this.loginLink(req, p.slice("/login/link/".length));
       if (p === "/mcp" || p.startsWith("/mcp/")) return await this.mcp(req, p);
@@ -164,7 +169,12 @@ export class Hub extends DurableObject<Env> {
   }
 
   private configured(): boolean {
-    return typeof this.env.SETUP_PASSWORD === "string" && this.env.SETUP_PASSWORD.length >= 8;
+    return !!this.kvGet<u.PasswordRecord>("password");
+  }
+
+  /** A new secret for this account: the account id, then random characters. */
+  private secret(bytes: number): string {
+    return this.acct + u.randomToken(bytes);
   }
 
   private rememberOrigin(req: Request): void {
@@ -652,7 +662,7 @@ export class Hub extends DurableObject<Env> {
       return u.json({ error: "invalid_or_expired_code" }, { status: 400 });
     }
     this.sql.exec("DELETE FROM codes WHERE h = ?", h);
-    const token = u.randomToken(32);
+    const token = this.secret(32);
     const d = (body.device && typeof body.device === "object" ? body.device : {}) as Json;
     const dev: DeviceRecord = {
       id: u.shortId(),
@@ -675,7 +685,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   private async newCode(kind: "pair" | "login", ttl: number): Promise<{ code: string; expires: number }> {
-    const code = u.randomToken(24);
+    const code = this.secret(24);
     const expires = Date.now() + ttl;
     this.sql.exec("DELETE FROM codes WHERE expires < ?", Date.now());
     this.sql.exec("INSERT INTO codes (h, kind, expires) VALUES (?, ?, ?)", await u.hashToken(code), kind, expires);
@@ -704,35 +714,40 @@ export class Hub extends DurableObject<Env> {
     );
   }
 
-  private async login(req: Request): Promise<Response> {
+  /** Log in, or (signup=true) claim this account. The router has already checked the username and sign-up limits. */
+  private async login(req: Request, signup: boolean): Promise<Response> {
     if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
-    const wantsJson = (req.headers.get("Content-Type") ?? "").includes("application/json");
+    const form = req.headers.get("X-Mano-Form") === "1";
+    const page = "/login"; // login.js opens the sign-up form for sign-up errors
     const fail = (error: string, status: number) =>
-      wantsJson
-        ? u.json({ error }, { status })
-        : new Response(null, { status: 303, headers: { Location: `/login?error=${error}` } });
-    if (!this.configured()) return fail("not_configured", 503);
+      form ? new Response(null, { status: 303, headers: { Location: `${page}?error=${error}` } }) : u.json({ error }, { status });
+    const b = (await req.json().catch(() => ({}))) as Json;
+    const username = u.normalizeUsername(b.username);
+    const password = typeof b.password === "string" ? b.password : "";
+    if (!username || !this.acct) return fail("wrong_password", 401);
+    if (signup) {
+      if (this.configured()) return fail("taken", 409);
+      if (password.length < 8) return fail("weak_password", 400);
+      this.kvSet("password", await u.hashPassword(password));
+      this.kvSet("username", username);
+      this.kvSet("createdAt", Date.now());
+      return this.startSession(req, form ? "/app" : null);
+    }
     const ip = this.clientIp(req);
     if (this.loginBlocked(ip)) return fail("too_many_attempts", 429);
-    let password = "";
-    if (wantsJson) {
-      const b = (await req.json().catch(() => ({}))) as Json;
-      password = typeof b.password === "string" ? b.password : "";
-    } else {
-      const f = await req.formData().catch(() => null);
-      const v = f?.get("password");
-      password = typeof v === "string" ? v : "";
-    }
-    if (!(await u.safeEqual(password, this.env.SETUP_PASSWORD!))) {
+    const rec = this.kvGet<u.PasswordRecord>("password");
+    // Unknown usernames take the same path (and time) as wrong passwords.
+    const ok = await u.checkPassword(password, rec ?? (await u.hashPassword("no-such-account")));
+    if (!rec || !ok) {
       this.recordLoginFail(ip);
       return fail("wrong_password", 401);
     }
     this.sql.exec("DELETE FROM login_fails WHERE ip = ?", ip);
-    return this.startSession(req, wantsJson ? null : "/app");
+    return this.startSession(req, form ? "/app" : null);
   }
 
   private async startSession(req: Request, redirectTo: string | null): Promise<Response> {
-    const token = u.randomToken(32);
+    const token = this.secret(32);
     const now = Date.now();
     this.sql.exec(
       "INSERT INTO sessions (h, created, last, ua) VALUES (?, ?, ?, ?)",
@@ -809,7 +824,7 @@ export class Hub extends DurableObject<Env> {
   private ensureAgentToken(): string {
     let t = this.kvGet<string>("agentToken");
     if (!t) {
-      t = u.randomToken(32);
+      t = this.secret(32);
       this.kvSet("agentToken", t);
     }
     return t;
@@ -1066,8 +1081,23 @@ export class Hub extends DurableObject<Env> {
       return u.json({ ok: true });
     }
 
+    if (p === "password" && method === "POST") {
+      const b = await body();
+      const rec = this.kvGet<u.PasswordRecord>("password");
+      const next = typeof b.next === "string" ? b.next : "";
+      if (!rec || !(await u.checkPassword(typeof b.current === "string" ? b.current : "", rec))) {
+        return u.json({ error: "wrong_password" }, { status: 403 });
+      }
+      if (next.length < 8) return u.json({ error: "weak_password" }, { status: 400 });
+      this.kvSet("password", await u.hashPassword(next));
+      // Other devices have to log in again with the new password.
+      const mine = u.parseCookies(req)[SESSION_COOKIE];
+      this.sql.exec("DELETE FROM sessions WHERE h != ?", mine ? await u.hashToken(mine) : "");
+      return u.json({ ok: true });
+    }
+
     if (p === "agent-token" && method === "POST") {
-      const t = u.randomToken(32);
+      const t = this.secret(32);
       this.kvSet("agentToken", t);
       return u.json({ ok: true, mcpUrl: `${url.origin}/mcp/${t}`, token: t });
     }
@@ -1165,6 +1195,7 @@ export class Hub extends DurableObject<Env> {
     return {
       version: u.SERVER_VERSION,
       now,
+      account: { username: this.kvGet<string>("username") ?? null },
       device: dev
         ? { id: dev.id, pairedAt: dev.pairedAt, lastSeen: dev.lastSeen, info: dev.info, online: !!this.deviceWs() }
         : null,

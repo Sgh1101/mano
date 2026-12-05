@@ -14,9 +14,15 @@
   // One Durable Object instance holds the phone's WebSocket, approvals and settings.
   // SQLite-backed classes are available on the Workers Free plan.
   "durable_objects": {
-    "bindings": [{ "name": "HUB", "class_name": "Hub" }]
+    "bindings": [
+      { "name": "HUB", "class_name": "Hub" },
+      { "name": "GATE", "class_name": "Gate" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Hub"] },
+    { "tag": "v2", "new_sqlite_classes": ["Gate"] }
+  ],
   "vars": {
     // Where the pairing page sends people to download the Android app.
     "APK_URL": "https://github.com/Sgh1101/sonbal/releases/latest/download/sonbal.apk",

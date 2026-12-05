@@ -196,7 +196,7 @@ before(async () => {
     "npx",
     [
       "wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1",
-      "--var", `SETUP_PASSWORD:${PASSWORD}`, "--persist-to", persistDir,
+      "--persist-to", persistDir,
       "--log-level", "warn", "--show-interactive-dev-session=false", "--inspector-port", String(PORT + 1000),
     ],
     {
@@ -245,40 +245,106 @@ test("static pages and security headers", async () => {
   assert.match(await r.text(), /공기계 연결/);
   r = await fetch(`${BASE}/login`);
   assert.equal(r.status, 200);
-  assert.match(await r.text(), /관리 비밀번호/);
+  assert.match(await r.text(), /가입하기/);
   r = await fetch(`${BASE}/api/info`);
   const info = await r.json();
-  assert.equal(info.configured, true);
+  assert.equal(info.signup, true);
+  assert.equal(info.signupCode, false);
   assert.match(info.apkUrl, /\.apk$/);
 });
 
-test("owner login, CSRF and session", async () => {
+test("sign-up, login, CSRF and session", async () => {
   let r = await fetch(`${BASE}/owner/api/state`);
   assert.equal(r.status, 401);
-  r = await fetch(`${BASE}/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "nope" }) });
-  assert.equal(r.status, 401);
-  // form login redirects to /app with a cookie
+  const json = (path, body) =>
+    fetch(`${BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  // sign-up rules
+  assert.equal((await json("/signup", { username: "a", password: PASSWORD })).status, 400, "username too short");
+  assert.equal((await json("/signup", { username: "tester", password: "short" })).status, 400, "password too short");
+  // form sign-up logs straight in
+  r = await fetch(`${BASE}/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: `username=Tester&password=${encodeURIComponent(PASSWORD)}`,
+    redirect: "manual",
+  });
+  assert.equal(r.status, 303);
+  assert.equal(r.headers.get("location"), "/app");
+  assert.match(r.headers.get("set-cookie"), /__Host-sonbal=/);
+  // the same username cannot be taken twice (usernames are case-insensitive)
+  r = await json("/signup", { username: "TESTER", password: "another-password" });
+  assert.equal(r.status, 409);
+  // login: wrong password, unknown user, then right
+  assert.equal((await json("/login", { username: "tester", password: "nope-nope-nope" })).status, 401);
+  assert.equal((await json("/login", { username: "nobody_here", password: PASSWORD })).status, 401);
   r = await fetch(`${BASE}/login`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: `password=${encodeURIComponent(PASSWORD)}`,
+    body: `username=tester&password=${encodeURIComponent(PASSWORD)}`,
     redirect: "manual",
   });
   assert.equal(r.status, 303);
   assert.equal(r.headers.get("location"), "/app");
   const setCookie = r.headers.get("set-cookie");
-  assert.match(setCookie, /__Host-sonbal=/);
   assert.match(setCookie, /HttpOnly/);
   cookie = setCookie.split(";")[0];
 
   const s = await owner("state");
   assert.equal(s.status, 200);
   assert.equal(s.body.device, null);
-  assert.match(s.body.agent.mcpUrl, /\/mcp\/[A-Za-z0-9_-]{43}$/);
+  assert.equal(s.body.account.username, "tester");
+  assert.match(s.body.agent.mcpUrl, /\/mcp\/[A-Za-z0-9_-]{59}$/);
   agentToken = s.body.agent.token;
+  // every secret starts with the account id
+  assert.equal(agentToken.slice(0, 16), cookie.split("=")[1].slice(0, 16));
 
   const noCsrf = await owner("pause", { paused: true }, { csrf: false });
   assert.equal(noCsrf.status, 403);
+});
+
+test("accounts are isolated from each other", async () => {
+  const r = await fetch(`${BASE}/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "other_user", password: "other-password-1" }),
+  });
+  assert.equal(r.status, 200);
+  const otherCookie = r.headers.get("set-cookie").split(";")[0];
+  const st = await (await fetch(`${BASE}/owner/api/state`, { headers: { Cookie: otherCookie } })).json();
+  assert.equal(st.account.username, "other_user");
+  assert.notEqual(st.agent.token, agentToken);
+  assert.notEqual(st.agent.token.slice(0, 16), agentToken.slice(0, 16));
+  // the other account's AI token cannot reach this account, and a forged token with this account's prefix fails
+  const forged = agentToken.slice(0, 16) + st.agent.token.slice(16);
+  let x = await legacyRpc("tools/list", undefined, { token: forged });
+  assert.equal(x.status, 401);
+  x = await legacyRpc("tools/list", undefined, { token: st.agent.token });
+  assert.equal(x.status, 200, "each account's own token works");
+  // a cookie with a swapped account prefix is not a session anywhere
+  const swapped = `__Host-sonbal=${agentToken.slice(0, 16)}${otherCookie.split("=")[1].slice(16)}`;
+  assert.equal((await fetch(`${BASE}/owner/api/state`, { headers: { Cookie: swapped } })).status, 401);
+});
+
+test("password change logs out other sessions", async () => {
+  const login = () =>
+    fetch(`${BASE}/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "other_user", password: "other-password-1" }),
+    });
+  const a = (await login()).headers.get("set-cookie").split(";")[0];
+  const b = (await login()).headers.get("set-cookie").split(";")[0];
+  const change = (c, body) =>
+    fetch(`${BASE}/owner/api/password`, {
+      method: "POST",
+      headers: { Cookie: c, "Content-Type": "application/json", "X-Sonbal": "1" },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await change(a, { current: "wrong-one-xx", next: "new-password-2" })).status, 403);
+  assert.equal((await change(a, { current: "other-password-1", next: "new-password-2" })).status, 200);
+  assert.equal((await fetch(`${BASE}/owner/api/state`, { headers: { Cookie: a } })).status, 200, "this device stays in");
+  assert.equal((await fetch(`${BASE}/owner/api/state`, { headers: { Cookie: b } })).status, 401, "other devices are out");
+  assert.equal((await login()).status, 401, "old password no longer works");
 });
 
 test("MCP rejects bad tokens, origins and GET", async () => {

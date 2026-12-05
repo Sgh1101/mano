@@ -13,23 +13,41 @@
 <body class="center">
   <main class="card narrow">
     <div class="mark"><img src="/icons/icon.svg" alt=""><span>마노</span></div>
-    <h1>다시 오셨네요</h1>
-    <p class="lead">AI 비서가 집에 있는 공기계를 대신 조작해요. 결제·본인인증은 내 폰으로 승인해야만 진행돼요.</p>
 
-    <div id="notConfigured" class="hidden">
-      <p class="callout">서버에 <code>SETUP_PASSWORD</code>가 아직 없어요. 아래 중 하나로 정한 뒤 새로고침하세요.</p>
-      <ol class="steps">
-        <li>Cloudflare 대시보드 → Workers &amp; Pages → <b>sonbal</b> → Settings → Variables and Secrets → <b>Add</b> → 이름 <code>SETUP_PASSWORD</code>, 종류 Secret, 값은 12자 이상</li>
-        <li>또는 터미널: <code>npx wrangler secret put SETUP_PASSWORD</code></li>
-      </ol>
-    </div>
+    <section id="loginView">
+      <h1>로그인</h1>
+      <p class="lead">AI 비서가 집에 있는 공기계를 대신 조작해요. 결제·본인인증은 내 폰으로 승인해야만 진행돼요.</p>
+      <form id="form" method="post" action="/login">
+        <label for="user">아이디</label>
+        <input id="user" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <label for="pw">비밀번호</label>
+        <input id="pw" name="password" type="password" autocomplete="current-password" required>
+        <p id="error" class="err hidden"></p>
+        <button class="primary big mt" type="submit">로그인</button>
+      </form>
+      <p class="tc mt muted">처음이세요? <a href="#signup" id="toSignup">가입하기</a></p>
+    </section>
 
-    <form id="form" method="post" action="/login">
-      <label for="pw">관리 비밀번호</label>
-      <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
-      <p id="error" class="err hidden"></p>
-      <button class="primary big mt" type="submit">로그인</button>
-    </form>
+    <section id="signupView" class="hidden">
+      <h1>가입하기</h1>
+      <p class="lead">아이디와 비밀번호만 정하면 돼요. 내 공기계·AI 주소·기록은 나만 볼 수 있어요.</p>
+      <form id="signupForm" method="post" action="/signup">
+        <label for="suUser">아이디</label>
+        <input id="suUser" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required pattern="[A-Za-z0-9_]{3,20}" placeholder="영어·숫자·_ 3~20자">
+        <label for="suPw">비밀번호</label>
+        <input id="suPw" name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="8자 이상">
+        <label for="suPw2">비밀번호 확인</label>
+        <input id="suPw2" type="password" autocomplete="new-password" required minlength="8">
+        <div id="codeRow" class="hidden">
+          <label for="suCode">가입 코드</label>
+          <input id="suCode" name="code" type="text" autocomplete="off" placeholder="운영자에게 받은 코드">
+        </div>
+        <p id="suError" class="err hidden"></p>
+        <button class="primary big mt" type="submit">가입하고 시작하기</button>
+      </form>
+      <p class="tc mt muted">이미 아이디가 있나요? <a href="#login" id="toLogin">로그인</a></p>
+      <p class="note">비밀번호를 잊으면 되찾을 방법이 없어요. 꼭 따로 적어 두세요.</p>
+    </section>
   </main>
   <script src="/assets/login.js"></script>
 </body>

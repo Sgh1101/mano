@@ -103,6 +103,7 @@ header.top {
 .brand:hover { text-decoration: none; }
 .brand img { width: 28px; height: 28px; border-radius: 7px; }
 header.top .spacer { flex: 1; }
+header.top .whoami { color: var(--muted); font-size: .88rem; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 header.top .ghost-link { color: var(--ink-2); font-size: .9rem; padding: .3rem .75rem; border-radius: 999px; background: var(--glass-2); }
 header.top .ghost-link:hover { background: var(--glass-3); color: var(--ink); text-decoration: none; }
 

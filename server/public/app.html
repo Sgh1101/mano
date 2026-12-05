@@ -30,6 +30,7 @@
     <a class="brand" href="/app"><img src="/icons/icon.svg" alt="">마노</a>
     <span id="topStatus" class="pill">불러오는 중…</span>
     <span class="spacer"></span>
+    <span id="whoami" class="whoami"></span>
     <a class="ghost-link" href="/logout">로그아웃</a>
   </header>
 
@@ -194,6 +195,22 @@
         <summary>고급: ntfy 앱으로도 받기 (선택)</summary>
         <p class="muted">ntfy 앱(무료)에서 아래 토픽을 구독하면 알림이 와요. 내용은 "확인할 요청이 있어요"만 보내요.</p>
         <div class="row"><input type="text" id="ntfyTopic" class="grow" placeholder="비워두면 끔"><button id="btnNtfyGen">랜덤</button><button id="btnNtfySave" class="primary">저장</button></div>
+      </details>
+    </section>
+
+    <!-- Account -->
+    <section class="card" id="accountCard">
+      <div class="card-head">
+        <span class="icon-badge"><svg><use href="#i-shield"/></svg></span>
+        <div class="titles"><h2>내 계정</h2><p id="accountInfo">비밀번호를 바꾸면 다른 기기는 로그아웃돼요</p></div>
+      </div>
+      <details>
+        <summary>비밀번호 바꾸기</summary>
+        <label for="pwCurrent">지금 비밀번호</label>
+        <input id="pwCurrent" type="password" autocomplete="current-password">
+        <label for="pwNext">새 비밀번호 (8자 이상)</label>
+        <input id="pwNext" type="password" autocomplete="new-password">
+        <div class="row mt"><button class="primary" id="btnPassword">바꾸기</button></div>
       </details>
     </section>
 

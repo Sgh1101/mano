@@ -117,3 +117,52 @@ export function clip(v: unknown, max = 200): string {
 export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
+
+// ---------------------------------------------------------------- accounts
+
+/** Every secret an account hands out starts with its 16-character account id, so the router can find the account. */
+export const ACCT_LEN = 16;
+const ACCT_RE = /^[A-Za-z0-9_-]{16}$/;
+
+export function acctOf(secret: string | null | undefined): string | null {
+  if (!secret || secret.length < ACCT_LEN + 16) return null;
+  const a = secret.slice(0, ACCT_LEN);
+  return ACCT_RE.test(a) ? a : null;
+}
+
+export function isAcct(a: string | null | undefined): a is string {
+  return !!a && ACCT_RE.test(a);
+}
+
+/** Usernames: 3–20 lowercase letters, digits or underscores. */
+export function normalizeUsername(v: unknown): string | null {
+  const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return /^[a-z0-9_]{3,20}$/.test(s) ? s : null;
+}
+
+export async function acctFromUsername(username: string): Promise<string> {
+  return b64url(await sha256("mano-account:" + username)).slice(0, ACCT_LEN);
+}
+
+export interface PasswordRecord {
+  salt: string;
+  hash: string;
+  iter: number;
+}
+
+const PBKDF2_ITER = 100_000; // the Workers runtime caps PBKDF2 at 100k iterations
+
+async function pbkdf2(password: string, salt: Uint8Array, iter: number): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", utf8(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iter }, key, 256);
+  return b64url(new Uint8Array(bits));
+}
+
+export async function hashPassword(password: string): Promise<PasswordRecord> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return { salt: b64url(salt), hash: await pbkdf2(password, salt, PBKDF2_ITER), iter: PBKDF2_ITER };
+}
+
+export async function checkPassword(password: string, rec: PasswordRecord): Promise<boolean> {
+  return safeEqual(await pbkdf2(password, b64urlDecode(rec.salt), rec.iter), rec.hash);
+}

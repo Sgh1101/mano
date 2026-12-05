@@ -8,7 +8,10 @@ AI ──MCP/REST──▶ relay (Worker → Durable Object "main") ◀──Web
 owner console ──HTTPS (cookie + X-Sonbal: 1)──┘
 ```
 
-Durable Object 하나(`main`)가 한 집(주인 한 명, 공기계 한 대)의 상태를 모두 가져요 (SQLite).
+가입한 계정마다 Durable Object 하나(`acct:<계정 id>`)가 그 사람의 상태(공기계 한 대, 세션, 승인 요청, 기록)를 따로 가져요 (SQLite).
+계정 id는 아이디의 SHA-256에서 만든 16글자이고, 그 계정이 발급하는 모든 비밀값(세션 쿠키, AI 토큰, 기기 토큰, 연결·로그인 코드)이
+이 16글자로 시작해요. Worker는 이 앞부분(또는 `/login`·`/signup`의 아이디)으로 요청을 그 계정의 Durable Object에 보내고,
+Durable Object가 비밀값 전체를 해시로 다시 확인해요. 앞부분만 바꿔 끼운 값은 어느 계정에서도 통하지 않아요.
 
 ## 1. 폰 ↔ 서버 (WebSocket)
 

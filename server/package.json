@@ -25,8 +25,8 @@
     "products": ["Workers", "Durable Objects"],
     "categories": ["ai"],
     "bindings": {
-      "SETUP_PASSWORD": {
-        "description": "관리 페이지 로그인 비밀번호예요. 12자 이상, 다른 곳에서 안 쓰는 걸로 정해 주세요. (Password for the Mano console — pick a unique one, 12+ characters.)"
+      "SIGNUP_CODE": {
+        "description": "가입 코드(선택). 정하면 이 코드를 아는 사람만 가입할 수 있어요. 비워 두면 누구나 가입해요. (Optional invite code for sign-up; leave empty to let anyone sign up.)"
       }
     }
   }
