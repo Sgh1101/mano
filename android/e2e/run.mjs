@@ -201,6 +201,12 @@ async function preparePhone() {
   await adb("install", "-r", "-g", join(ROOT, "android/app/build/outputs/apk/debug/app-debug.apk"));
   await adb("install", "-r", join(ROOT, "android/fixture/build/outputs/apk/debug/fixture-debug.apk"));
   log("APKs installed");
+  // A freshly booted emulator is at its busiest; start once the home screen answers.
+  await until("home screen", async () => {
+    const xml = await uiDump();
+    if (await dismissAnr(xml)) return false;
+    return nodes(xml).some((n) => /launcher/i.test(n.package ?? ""));
+  }, 90_000, 2_000).then(() => log("home screen is up"), (e) => log(`continuing anyway: ${e.message}`));
 }
 
 async function pair() {

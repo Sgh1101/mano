@@ -116,8 +116,9 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
-          # A phone-sized screen (the default AVD is 320x640 at mdpi).
-          profile: pixel_6
+          # A phone-sized screen (the default AVD is 320x640 at mdpi) with few pixels:
+          # the GPU is emulated in software, and a 1080x2400 screen made the runner miss frames for seconds.
+          profile: Nexus 4
           cores: 4
           ram-size: 4096M
           disable-animations: true
