@@ -396,18 +396,23 @@ async function lockScreenCheck() {
   if (OWNER) {
     await adb("shell", `am start -W -n ${APP}/${CLS}.ui.MainActivity`);
     await sleep(800);
-    let field;
-    for (let i = 0; i < 10 && !field; i++) {
-      field = elsOf(await control("screen", { screenshot: false })).find((e) => /잠금 PIN/.test(`${e.h || ""} ${e.t || ""}`));
-      if (!field) await control("scroll", { direction: "down" });
+    // The PIN input is a password field (its hint is not read out), so find it just above "PIN 저장".
+    let els = [];
+    let save;
+    for (let i = 0; i < 10 && !save; i++) {
+      els = elsOf(await control("screen", { screenshot: false }));
+      save = els.find((e) => e.t === "PIN 저장");
+      if (!save) await control("scroll", { direction: "down" });
     }
+    const field = save && els.filter((e) => e.k === "in" && e.y < save.y).sort((a, b) => b.y - a.y)[0];
+    if (!field) log(`owner card not found; screen:\n${els.map((e) => `  [${e.i}] ${e.k} "${e.t || ""}" h="${e.h || ""}" y=${e.y}`).join("\n")}`);
     assert.ok(field, "the owner build shows the unlock card");
     await control("type", { element: field.i, text: "1234" });
-    const save = elsOf(await control("screen", { screenshot: false })).find((e) => e.t === "PIN 저장");
-    assert.ok(save, "save button");
-    await control("tap", { element: save.i });
+    const save2 = elsOf(await control("screen", { screenshot: false })).find((e) => e.t === "PIN 저장");
+    assert.ok(save2, "save button");
+    await control("tap", { element: save2.i });
     await sleep(600);
-    const els = elsOf(await control("screen", { screenshot: false }));
+    els = elsOf(await control("screen", { screenshot: false }));
     const label = els.find((e) => /잠금 해제 허용/.test(e.t || ""));
     const sw = label && els.filter((e) => e.k === "sw").sort((a, b) => Math.abs(a.y - label.y) - Math.abs(b.y - label.y))[0];
     assert.ok(sw, "unlock switch");
