@@ -381,6 +381,39 @@ main.doc th { color: var(--muted); font-weight: 600; white-space: nowrap; }
 main.doc .mark span { display: inline; font-weight: 650; }
 main.doc .mark img { width: 40px; height: 40px; border-radius: 10px; }
 
+/* ------------------------------------------------------------------ multi-phone switcher & device list */
+
+.phone-bar { display: flex; gap: .45rem; overflow-x: auto; padding: .4rem .1rem .2rem; scrollbar-width: none; }
+.phone-bar::-webkit-scrollbar { display: none; }
+.phone-chip {
+  flex: none; display: inline-flex; align-items: center; gap: .4rem;
+  min-height: 36px; padding: .35rem .85rem; border-radius: 999px; font-size: 14px; font-weight: 600;
+  background: var(--elevated); color: var(--ink-2); box-shadow: var(--rim);
+}
+.phone-chip.active { background: var(--blue); color: #fff; box-shadow: 0 4px 14px rgba(0, 136, 255, .25); }
+.phone-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
+.phone-chip .dot.ok { background: var(--green); }
+.phone-chip.active .dot.ok { background: #a8ffbe; }
+.phone-chip.active .dot { background: #ffc2c3; }
+
+.device-row { display: flex; align-items: center; gap: .7rem; padding: .75rem 0; }
+.device-row + .device-row { border-top: .5px solid var(--sep); }
+.device-row .cell-text b { font-size: 16px; }
+.device-row .cell-text span { font-size: 13px; }
+.device-actions { display: flex; gap: .35rem; flex: none; }
+
+.scope-bar {
+  display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; padding: .3rem; border-radius: 14px;
+  background: var(--elevated-2); margin: .5rem 0 .2rem;
+}
+.scope-bar button {
+  min-height: 36px; font-size: 14px; border-radius: 10px; background: transparent; color: var(--muted);
+  box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.scope-bar button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .08); }
+
+.log .dev-tag { font-size: .72rem; color: var(--muted); background: var(--elevated-2); padding: .06rem .45rem; border-radius: 999px; margin-right: .35rem; }
+
 @media (min-width: 900px) {
   main { padding-top: 1.5rem; }
 }

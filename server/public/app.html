@@ -39,6 +39,8 @@
   </header>
 
   <main>
+    <div id="phoneBar" class="phone-bar hidden" aria-label="공기계 선택"></div>
+
     <!-- ============================================================ 홈 -->
     <section class="tab" data-tab="home">
       <div class="hero" id="hero">
@@ -50,7 +52,7 @@
 
       <div class="group">
         <div class="cell">
-          <div class="cell-text"><b>AI 일시정지</b><span>켜면 AI의 모든 명령을 거절해요</span></div>
+          <div class="cell-text"><b id="pauseLabel">AI 일시정지</b><span id="pauseSub">켜면 AI의 모든 명령을 거절해요</span></div>
           <label class="switch" aria-label="AI 일시정지"><input type="checkbox" id="pauseToggle"></label>
         </div>
       </div>
@@ -72,7 +74,7 @@
     <!-- ============================================================ 화면 -->
     <section class="tab hidden" data-tab="screen" id="liveCard">
       <div class="tab-head">
-        <h1 class="large-title">화면</h1>
+        <h1 class="large-title" id="screenTitle">화면</h1>
         <label class="switch calm"><input type="checkbox" id="liveAuto">자동 새로고침</label>
       </div>
       <p class="lead-muted">화면을 누르면 공기계의 그 자리를 탭해요. 인증번호·비밀번호처럼 AI가 하면 안 되는 건 여기서 직접 입력해요.</p>
@@ -101,15 +103,18 @@
     <section class="tab hidden" data-tab="connect">
       <h1 class="large-title">연결</h1>
 
-      <h2 class="section-title" id="pairCard">공기계</h2>
+      <h2 class="section-title" id="pairCard">공기계 <span id="deviceCount" class="muted"></span></h2>
       <div class="group pad">
         <div id="pairedInfo"></div>
         <ol class="steps">
-          <li>연결 QR을 만들어요 (10분 유효, 한 번만 사용).</li>
+          <li>폰 이름(선택)을 적고 연결 QR을 만들어요 (10분 유효, 한 번만 사용).</li>
           <li><b>공기계</b> 카메라로 QR을 찍어 앱을 설치하고 <b>마노 앱에서 연결하기</b>를 눌러요.</li>
-          <li>앱 안내에 동의하고 <b>접근성 권한</b>을 켜면 끝이에요.</li>
+          <li>앱 안내에 동의하고 <b>접근성 권한</b>을 켜면 끝이에요. 한 계정에 최대 10대까지 연결돼요.</li>
         </ol>
-        <div class="row mt"><button class="primary" id="btnPair">연결 QR 만들기</button><button class="bad hidden" id="btnUnpair">연결 해제</button></div>
+        <div class="row mt">
+          <input type="text" id="pairName" class="grow" placeholder="폰 이름 (선택, 예: 거실폰)" maxlength="40" autocomplete="off">
+          <button class="primary" id="btnPair">공기계 추가 (QR)</button>
+        </div>
         <div id="pairBox" class="hidden">
           <div class="qr"><img id="pairQr" alt="연결 QR"></div>
           <p class="footnote tc" id="pairTimer"></p>
@@ -117,7 +122,12 @@
         </div>
       </div>
 
-      <h2 class="section-title" id="aiCard">AI</h2>
+      <h2 class="section-title" id="aiCard">AI <span id="aiScopeLabel" class="muted"></span></h2>
+      <div id="aiScopeBar" class="scope-bar hidden">
+        <button type="button" id="btnScopeDevice" class="active">이 폰 전용</button>
+        <button type="button" id="btnScopeAccount">전체 폰 통합</button>
+      </div>
+      <p id="aiScopeHint" class="footnote"></p>
       <div class="group">
         <details class="disclosure" id="grokCard">
           <summary><span class="tile"><svg><use href="#i-spark"/></svg></span><span class="cell-text"><b>그록 · 그록봇</b><span>커넥터 주소 + 첫 프롬프트</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>

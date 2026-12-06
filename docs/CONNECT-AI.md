@@ -56,31 +56,41 @@ curl -s https://sonbal.<계정>.workers.dev/api/v1/tools/phone_tap \
 OpenAPI 3.1 문서는 `https://<내서버>/openapi.json` — GPTs의 *작업(Actions)* 처럼 OpenAPI를 받는 곳에 그대로 넣을 수 있어요
 (인증: API 키, Bearer).
 
+## 한 계정에 여러 공기계 연결하기
+
+관리 페이지 → **연결**에서 한 계정에 최대 10대의 공기계를 연결하고, 폰마다 이름(예: `거실폰`, `안방폰`)을 붙일 수 있어요.
+
+- **폰 전용 토큰 (`<폰이름> 전용`)**: 특정 공기계 1대만 조작할 수 있는 주소·토큰이에요. 폰마다 다른 AI(또는 다른 대화방)에 붙일 때 쓰세요. 공기계 앱 안의 **AI 연결** 카드에서도 바로 복사할 수 있어요.
+- **전체 폰 통합 토큰 (`전체 폰 통합`)**: 계정에 연결된 모든 공기계를 하나의 AI로 조작할 수 있어요. AI가 `phone_list`로 폰 이름을 확인한 뒤, 각 도구 호출에 `"phone": "거실폰"`처럼 이름을 넣어 원하는 폰을 조작해요.
+
 ## 잘 쓰는 요령 (프롬프트 예시)
 
 - "마노로 쿠팡 열어서 '물티슈 100매' 검색하고, 로켓배송 중 100매당 가격이 제일 싼 걸 장바구니에 담아 줘. 결제는 내가 승인할게."
 - "배민에서 지난번 시킨 가게 다시 주문 화면까지만 가 줘. 결제 직전에 멈춰."
 - "네이버 지도에서 집 근처 문 연 약국 찾아서 전화번호만 알려 줘."
+- (여러 폰) "거실폰에서 쿠팡 장바구니 확인하고, 안방폰에서는 날씨 앱 열어 줘."
 
-AI는 보통 이렇게 움직여요: `phone_screen` → 목록 번호로 `phone_tap` / `phone_type` → 결과 목록 확인 → 반복.
-결제 버튼에서는 `⏸ APPROVAL REQUIRED`를 받고 `wait_for_owner`로 주인의 승인을 기다려요.
-AI가 헷갈리면 "phone_screen으로 화면부터 봐"라고 말해 주세요.
+AI는 보통 이렇게 움직여요: (`phone_list`) → `phone_screen` → 목록 번호로 `phone_tap` / `phone_type` → 결과 목록 확인 → 반복.
+- **잠금 화면**: 화면에 잠금 화면(시계·자물쇠 등)이 뜨면 **먼저 아래에서 위로 스와이프(`phone_swipe`)**해야 잠금이 풀리거나 잠금 해제 화면이 떠요. 이 지침은 기본 AI 프롬프트·MCP 안내·`/api/v1/guide`에 이미 들어 있어요.
+- 결제 버튼에서는 `⏸ APPROVAL REQUIRED`를 받고 `wait_for_owner`로 주인의 승인을 기다려요.
+- AI가 헷갈리면 "phone_screen으로 화면부터 봐"라고 말해 주세요.
 
 ## 도구 목록
 
 | 도구 | 인자 | 설명 |
 | --- | --- | --- |
-| `phone_status` | – | 온라인·배터리·현재 앱·일시정지 |
-| `phone_screen` | `screenshot` (기본 true) | 번호 붙은 요소 목록 + 스크린샷 |
-| `phone_tap` | `element` 또는 `x`,`y`, `long_press` | 누르기 |
-| `phone_type` | `text`, `element`, `append`, `submit` | 입력 (submit=엔터) |
-| `phone_scroll` | `direction` (up/down/left/right), `element` | 스크롤 |
-| `phone_swipe` | `x1`,`y1`,`x2`,`y2`, `duration_ms` | 밀기 |
-| `phone_key` | `key` (back/home/recents/notifications/enter) | 키 |
-| `phone_open` | `app` 또는 `url` | 앱·링크 열기 |
-| `phone_list_apps` | `query` | 설치된 앱 |
-| `phone_wait` | `seconds` (0.5–10), `screenshot` | 기다린 뒤 화면 |
-| `ask_owner` | `question`, `options` (≤6) | 주인에게 질문 (푸시 알림) |
+| `phone_list` | – | 이 토큰으로 조작할 수 있는 공기계 목록(이름·온라인·배터리·현재 앱) |
+| `phone_status` | `phone` (선택) | 온라인·배터리·현재 앱·일시정지 |
+| `phone_screen` | `screenshot` (기본 true), `phone` (선택) | 번호 붙은 요소 목록 + 스크린샷 |
+| `phone_tap` | `element` 또는 `x`,`y`, `long_press`, `phone` (선택) | 누르기 |
+| `phone_type` | `text`, `element`, `append`, `submit`, `phone` (선택) | 입력 (submit=엔터) |
+| `phone_scroll` | `direction` (up/down/left/right), `element`, `phone` (선택) | 스크롤 |
+| `phone_swipe` | `x1`,`y1`,`x2`,`y2`, `duration_ms`, `phone` (선택) | 밀기 (잠금 화면 위로 스와이프 포함) |
+| `phone_key` | `key` (back/home/recents/notifications/enter), `phone` (선택) | 키 |
+| `phone_open` | `app` 또는 `url`, `phone` (선택) | 앱·링크 열기 |
+| `phone_list_apps` | `query`, `phone` (선택) | 설치된 앱 |
+| `phone_wait` | `seconds` (0.5–10), `screenshot`, `phone` (선택) | 기다린 뒤 화면 |
+| `ask_owner` | `question`, `options` (≤6), `phone` (선택) | 주인에게 질문 (푸시 알림) |
 | `wait_for_owner` | `request_id`, `timeout_seconds` (≤25) | 승인·답 기다리기 |
 
 좌표는 `phone_screen`이 알려 주는 `Screen: 576x1280` 공간(스크린샷 픽셀)이에요.

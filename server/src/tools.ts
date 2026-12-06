@@ -70,6 +70,20 @@ export interface PhoneResult {
   error?: string;
   data?: Json;
   approval?: ApprovalInfo;
+  deviceId?: string;
+  deviceName?: string;
+}
+
+export interface PhoneSummary {
+  id: string;
+  name: string;
+  online: boolean;
+  last_seen: string;
+  paused: boolean;
+  model?: string;
+  app?: string | null;
+  battery?: number | null;
+  charging?: boolean | null;
 }
 
 export interface OwnerRequestView {
@@ -85,10 +99,11 @@ export interface OwnerRequestView {
 }
 
 export interface ToolBackend {
-  phone(action: string, args: Json, timeoutMs?: number): Promise<PhoneResult>;
-  askOwner(question: string, options: string[]): Promise<OwnerRequestView>;
+  phone(action: string, args: Json, targetPhone?: string, timeoutMs?: number): Promise<PhoneResult>;
+  listPhones(): PhoneSummary[];
+  askOwner(question: string, options: string[], targetPhone?: string): Promise<OwnerRequestView>;
   waitForOwner(id: string, timeoutMs: number): Promise<OwnerRequestView | null>;
-  serverStatus(): Json;
+  serverStatus(targetPhone?: string): Json;
 }
 
 // ---------------------------------------------------------------------------
@@ -101,13 +116,28 @@ const elementProp = {
   description: "Element number from the most recent element list (phone_screen or the previous action's result).",
 };
 
+const phoneProp = {
+  type: "string",
+  maxLength: 80,
+  description:
+    "Target phone name or id when multiple phones are connected to the account (see phone_list). Omit for a single phone or a phone-specific token.",
+};
+
 export const TOOLS: ToolDef[] = [
+  {
+    name: "phone_list",
+    title: "List connected phones",
+    description:
+      "List the Android phones available to this token with their names, ids, online status, battery and current app. Use the phone's name in the `phone` argument of other tools when multiple phones are connected.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
   {
     name: "phone_status",
     title: "Phone status",
     description:
       "Check the Android phone: online/offline, foreground app, battery/charging, screen state, and whether the owner paused AI control. Use it when another tool reports the phone is offline or paused.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    inputSchema: { type: "object", properties: { phone: phoneProp }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
@@ -119,6 +149,7 @@ export const TOOLS: ToolDef[] = [
       type: "object",
       properties: {
         screenshot: { type: "boolean", default: true, description: "Include a JPEG screenshot (default true)." },
+        phone: phoneProp,
       },
       additionalProperties: false,
     },
@@ -136,6 +167,7 @@ export const TOOLS: ToolDef[] = [
         x: { type: "number", description: "X in screenshot pixels (when no element number fits)." },
         y: { type: "number", description: "Y in screenshot pixels." },
         long_press: { type: "boolean", default: false, description: "Long-press instead of tap." },
+        phone: phoneProp,
       },
       additionalProperties: false,
     },
@@ -153,6 +185,7 @@ export const TOOLS: ToolDef[] = [
         element: elementProp,
         append: { type: "boolean", default: false, description: "Add to the existing text instead of replacing it." },
         submit: { type: "boolean", default: false, description: "Press enter/search after typing." },
+        phone: phoneProp,
       },
       required: ["text"],
       additionalProperties: false,
@@ -169,6 +202,7 @@ export const TOOLS: ToolDef[] = [
       properties: {
         direction: { type: "string", enum: ["up", "down", "left", "right"] },
         element: { ...elementProp, description: "Optional scroll area element number." },
+        phone: phoneProp,
       },
       required: ["direction"],
       additionalProperties: false,
@@ -179,7 +213,7 @@ export const TOOLS: ToolDef[] = [
     name: "phone_swipe",
     title: "Swipe",
     description:
-      "Raw swipe gesture from (x1,y1) to (x2,y2) in screenshot pixels, e.g. carousels, sliders, pull-to-refresh. For ordinary scrolling use phone_scroll.",
+      "Raw swipe gesture from (x1,y1) to (x2,y2) in screenshot pixels, e.g. swiping up from bottom to top on a lock screen to dismiss/reveal the unlock screen, carousels, sliders, pull-to-refresh. For ordinary scrolling use phone_scroll.",
     inputSchema: {
       type: "object",
       properties: {
@@ -188,6 +222,7 @@ export const TOOLS: ToolDef[] = [
         x2: { type: "number" },
         y2: { type: "number" },
         duration_ms: { type: "integer", minimum: 50, maximum: 3000, default: 350 },
+        phone: phoneProp,
       },
       required: ["x1", "y1", "x2", "y2"],
       additionalProperties: false,
@@ -201,7 +236,10 @@ export const TOOLS: ToolDef[] = [
       "Press a system key: back, home, recents (app switcher), notifications (open the notification shade), enter (keyboard enter/search on the focused field).",
     inputSchema: {
       type: "object",
-      properties: { key: { type: "string", enum: ["back", "home", "recents", "notifications", "enter"] } },
+      properties: {
+        key: { type: "string", enum: ["back", "home", "recents", "notifications", "enter"] },
+        phone: phoneProp,
+      },
       required: ["key"],
       additionalProperties: false,
     },
@@ -217,6 +255,7 @@ export const TOOLS: ToolDef[] = [
       properties: {
         app: { type: "string", maxLength: 200, description: "App name or package name." },
         url: { type: "string", maxLength: 2000, description: "https:// URL or app deep link." },
+        phone: phoneProp,
       },
       additionalProperties: false,
     },
@@ -228,7 +267,10 @@ export const TOOLS: ToolDef[] = [
     description: "List launchable apps on the phone (label and package). `query` filters by name.",
     inputSchema: {
       type: "object",
-      properties: { query: { type: "string", maxLength: 100 } },
+      properties: {
+        query: { type: "string", maxLength: 100 },
+        phone: phoneProp,
+      },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
@@ -243,6 +285,7 @@ export const TOOLS: ToolDef[] = [
       properties: {
         seconds: { type: "number", minimum: 0.5, maximum: 10, default: 2 },
         screenshot: { type: "boolean", default: false },
+        phone: phoneProp,
       },
       additionalProperties: false,
     },
@@ -263,6 +306,7 @@ export const TOOLS: ToolDef[] = [
           maxItems: 6,
           description: "Optional quick-reply choices.",
         },
+        phone: phoneProp,
       },
       required: ["question"],
       additionalProperties: false,
@@ -376,19 +420,27 @@ function phoneFailure(r: PhoneResult): ToolOutput {
     const a = r.approval;
     const cat = CATEGORY_KO[a.category] ?? a.category;
     const shot = r.data?.screen as ScreenData | undefined;
+    const phoneLine = r.deviceName ? `Phone: ${r.deviceName}\n` : "";
     return {
       content: [
         {
           type: "text",
           text:
             `⏸ APPROVAL REQUIRED — request_id: ${a.id}\n` +
+            phoneLine +
             `Reason: ${cat} — ${clip(a.reason, 300)}\n` +
             `The owner was notified on their own phone. The action runs automatically once they approve. ` +
             `Tell the user in one line that the owner needs to approve, then call wait_for_owner {"request_id":"${a.id}"}.`,
         },
       ],
       isError: false,
-      raw: { status: "approval_required", approval: a, screen: shot ? { ...shot, shot: undefined } : undefined },
+      raw: {
+        status: "approval_required",
+        deviceId: r.deviceId,
+        deviceName: r.deviceName,
+        approval: a,
+        screen: shot ? { ...shot, shot: undefined } : undefined,
+      },
     };
   }
   const prefix: Record<string, string> = {
@@ -398,9 +450,21 @@ function phoneFailure(r: PhoneResult): ToolOutput {
     TIMEOUT: "⌛ TIMEOUT",
     LOCKED: "🔒 SCREEN LOCKED",
     NO_ACCESSIBILITY: "⚠️ AGENT NOT READY",
+    PHONE_REQUIRED: "📱 PHONE SELECTION REQUIRED",
+    PHONE_NOT_FOUND: "📱 PHONE NOT FOUND",
   };
   const head = prefix[r.code ?? ""] ?? `ERROR${r.code ? ` (${r.code})` : ""}`;
-  return text(`${head}: ${r.error ?? "unknown error"}`, true, { status: "error", code: r.code, error: r.error });
+  return text(`${head}: ${r.error ?? "unknown error"}`, true, {
+    status: "error",
+    code: r.code,
+    error: r.error,
+    deviceId: r.deviceId,
+    deviceName: r.deviceName,
+  });
+}
+
+function phoneTag(r: PhoneResult): string {
+  return r.deviceName ? `Phone: ${r.deviceName}${r.deviceId ? ` (${r.deviceId})` : ""}\n` : "";
 }
 
 function actionOutput(r: PhoneResult): ToolOutput {
@@ -408,9 +472,13 @@ function actionOutput(r: PhoneResult): ToolOutput {
   const data = r.data ?? {};
   const msg = typeof data.message === "string" ? data.message : "Done.";
   const screen = data.screen as ScreenData | undefined;
-  const parts: ContentBlock[] = [{ type: "text", text: screen ? `${msg}\n\n${formatScreen(screen)}` : msg }];
+  const head = phoneTag(r);
+  const parts: ContentBlock[] = [{ type: "text", text: screen ? `${head}${msg}\n\n${formatScreen(screen)}` : `${head}${msg}` }];
   parts.push(...screenshotBlock(screen));
-  return { content: parts, raw: { status: "ok", message: msg, screen: stripShot(screen) } };
+  return {
+    content: parts,
+    raw: { status: "ok", deviceId: r.deviceId, deviceName: r.deviceName, message: msg, screen: stripShot(screen) },
+  };
 }
 
 function stripShot(s: ScreenData | undefined): ScreenData | undefined {
@@ -451,25 +519,60 @@ function optNum(v: unknown): number | undefined {
   return undefined;
 }
 
+function optStr(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const s = v.trim();
+  return s ? s : undefined;
+}
+
 export async function runTool(name: string, args: Json, backend: ToolBackend): Promise<ToolOutput> {
+  const targetPhone = optStr(args.phone);
   switch (name) {
+    case "phone_list": {
+      const phones = backend.listPhones();
+      if (!phones.length) {
+        return text("No phones paired yet. Ask the owner to pair a phone from the Mano console.", false, { phones: [] });
+      }
+      const lines = phones.map((p) => {
+        const state = p.online ? "online" : `offline (${p.last_seen})`;
+        const bat = typeof p.battery === "number" ? ` · battery ${p.battery}%${p.charging ? " ⚡" : ""}` : "";
+        const app = p.app ? ` · app ${p.app}` : "";
+        const paused = p.paused ? " · PAUSED" : "";
+        return `- ${p.name} (id: ${p.id}) — ${state}${bat}${app}${paused}`;
+      });
+      const hint = phones.length > 1 ? '\nPass phone="<name>" (or id) to target a specific phone.' : "";
+      return text(`${phones.length} phone${phones.length === 1 ? "" : "s"}:\n${lines.join("\n")}${hint}`, false, { phones });
+    }
+
     case "phone_status": {
-      const server = backend.serverStatus();
-      const r = await backend.phone("status", {}, 8000);
+      const server = backend.serverStatus(targetPhone);
+      const r = await backend.phone("status", {}, targetPhone, 8000);
       const lines = [`server: ${JSON.stringify(server)}`];
+      if (r.deviceName) lines.push(`target: ${r.deviceName}${r.deviceId ? ` (${r.deviceId})` : ""}`);
       if (r.ok) lines.push(`phone: ${JSON.stringify(r.data ?? {})}`);
       else lines.push(`phone: ${r.code ?? "error"} — ${r.error ?? ""}`);
-      return text(lines.join("\n"), false, { server, phone: r.ok ? r.data : { code: r.code, error: r.error } });
+      return text(lines.join("\n"), false, {
+        server,
+        deviceId: r.deviceId,
+        deviceName: r.deviceName,
+        phone: r.ok ? r.data : { code: r.code, error: r.error },
+      });
     }
 
     case "phone_screen": {
       const screenshot = args.screenshot !== false;
-      const r = await backend.phone("screen", { screenshot });
+      const r = await backend.phone("screen", { screenshot }, targetPhone);
       if (!r.ok) return phoneFailure(r);
       const s = r.data as unknown as ScreenData;
       return {
-        content: [{ type: "text", text: formatScreen(s) }, ...screenshotBlock(s)],
-        raw: { status: "ok", screen: stripShot(s), image: s?.shot ? { mimeType: "image/jpeg", data: s.shot } : undefined },
+        content: [{ type: "text", text: `${phoneTag(r)}${formatScreen(s)}` }, ...screenshotBlock(s)],
+        raw: {
+          status: "ok",
+          deviceId: r.deviceId,
+          deviceName: r.deviceName,
+          screen: stripShot(s),
+          image: s?.shot ? { mimeType: "image/jpeg", data: s.shot } : undefined,
+        },
       };
     }
 
@@ -480,18 +583,22 @@ export async function runTool(name: string, args: Json, backend: ToolBackend): P
       if (element === undefined && (x === undefined || y === undefined)) {
         return text("Give `element` (from the latest element list) or both `x` and `y`.", true);
       }
-      return actionOutput(await backend.phone("tap", { element, x, y, long: args.long_press === true }));
+      return actionOutput(await backend.phone("tap", { element, x, y, long: args.long_press === true }, targetPhone));
     }
 
     case "phone_type": {
       if (typeof args.text !== "string") return text("`text` is required.", true);
       return actionOutput(
-        await backend.phone("type", {
-          text: args.text.slice(0, 2000),
-          element: optInt(args.element),
-          append: args.append === true,
-          submit: args.submit === true,
-        }),
+        await backend.phone(
+          "type",
+          {
+            text: args.text.slice(0, 2000),
+            element: optInt(args.element),
+            append: args.append === true,
+            submit: args.submit === true,
+          },
+          targetPhone,
+        ),
       );
     }
 
@@ -500,7 +607,7 @@ export async function runTool(name: string, args: Json, backend: ToolBackend): P
       if (!["up", "down", "left", "right"].includes(direction)) {
         return text("`direction` must be one of up, down, left, right.", true);
       }
-      return actionOutput(await backend.phone("scroll", { direction, element: optInt(args.element) }));
+      return actionOutput(await backend.phone("scroll", { direction, element: optInt(args.element) }, targetPhone));
     }
 
     case "phone_swipe": {
@@ -508,7 +615,7 @@ export async function runTool(name: string, args: Json, backend: ToolBackend): P
       if (coords.some((c) => c === undefined)) return text("x1, y1, x2, y2 are required numbers.", true);
       const [x1, y1, x2, y2] = coords as number[];
       return actionOutput(
-        await backend.phone("swipe", { x1, y1, x2, y2, duration: clampNumber(args.duration_ms, 50, 3000, 350) }),
+        await backend.phone("swipe", { x1, y1, x2, y2, duration: clampNumber(args.duration_ms, 50, 3000, 350) }, targetPhone),
       );
     }
 
@@ -517,32 +624,43 @@ export async function runTool(name: string, args: Json, backend: ToolBackend): P
       if (!["back", "home", "recents", "notifications", "enter"].includes(key)) {
         return text("`key` must be one of back, home, recents, notifications, enter.", true);
       }
-      return actionOutput(await backend.phone("key", { key }));
+      return actionOutput(await backend.phone("key", { key }, targetPhone));
     }
 
     case "phone_open": {
       const app = typeof args.app === "string" ? args.app.trim() : "";
       const url = typeof args.url === "string" ? args.url.trim() : "";
       if (!!app === !!url) return text("Give exactly one of `app` or `url`.", true);
-      return actionOutput(await backend.phone("open", app ? { app } : { url }, 25000));
+      return actionOutput(await backend.phone("open", app ? { app } : { url }, targetPhone, 25000));
     }
 
     case "phone_list_apps": {
-      const r = await backend.phone("apps", { query: typeof args.query === "string" ? args.query : "" });
+      const r = await backend.phone("apps", { query: typeof args.query === "string" ? args.query : "" }, targetPhone);
       if (!r.ok) return phoneFailure(r);
       const apps = (Array.isArray(r.data?.apps) ? r.data?.apps : []) as { label?: string; pkg?: string }[];
       const lines = apps.map((a) => `${clip(a.label ?? "", 60)} — ${clip(a.pkg ?? "", 120)}`);
-      return text(lines.length ? `${lines.length} apps:\n${lines.join("\n")}` : "No matching apps.", false, { apps });
+      const head = phoneTag(r);
+      return text(lines.length ? `${head}${lines.length} apps:\n${lines.join("\n")}` : `${head}No matching apps.`, false, {
+        deviceId: r.deviceId,
+        deviceName: r.deviceName,
+        apps,
+      });
     }
 
     case "phone_wait": {
       const seconds = clampNumber(args.seconds, 0.5, 10, 2);
-      const r = await backend.phone("wait", { ms: Math.round(seconds * 1000), screenshot: args.screenshot === true }, 25000);
+      const r = await backend.phone("wait", { ms: Math.round(seconds * 1000), screenshot: args.screenshot === true }, targetPhone, 25000);
       if (!r.ok) return phoneFailure(r);
       const s = r.data as unknown as ScreenData;
       return {
-        content: [{ type: "text", text: formatScreen(s) }, ...screenshotBlock(s)],
-        raw: { status: "ok", screen: stripShot(s), image: s?.shot ? { mimeType: "image/jpeg", data: s.shot } : undefined },
+        content: [{ type: "text", text: `${phoneTag(r)}${formatScreen(s)}` }, ...screenshotBlock(s)],
+        raw: {
+          status: "ok",
+          deviceId: r.deviceId,
+          deviceName: r.deviceName,
+          screen: stripShot(s),
+          image: s?.shot ? { mimeType: "image/jpeg", data: s.shot } : undefined,
+        },
       };
     }
 
@@ -552,7 +670,7 @@ export async function runTool(name: string, args: Json, backend: ToolBackend): P
       const options = Array.isArray(args.options)
         ? args.options.filter((o): o is string => typeof o === "string" && o.trim() !== "").slice(0, 6).map((o) => clip(o.trim(), 60))
         : [];
-      const v = await backend.askOwner(clip(question, 500), options);
+      const v = await backend.askOwner(clip(question, 500), options, targetPhone);
       return text(
         `Sent to the owner. request_id: ${v.id}\nCall wait_for_owner {"request_id":"${v.id}"} to get the answer.`,
         false,

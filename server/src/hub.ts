@@ -13,6 +13,7 @@ import {
   TOOLS,
   type OwnerRequestView,
   type PhoneResult,
+  type PhoneSummary,
   type ScreenData,
   type ToolBackend,
   type ToolOutput,
@@ -29,13 +30,18 @@ import { agentGuide, pickleBrief, rolePrompt } from "./guide";
 
 type Origin = "agent" | "owner";
 type Json = Record<string, unknown>;
+type AgentAuth = { scope: "account" } | { scope: "device"; deviceId: string };
 
 interface DeviceRecord {
   id: string;
+  name: string;
   tokenHash: string;
+  agentToken: string;
   pairedAt: number;
   lastSeen: number;
+  paused?: boolean;
   info: Json;
+  state?: PhoneState;
 }
 
 interface PhoneState {
@@ -67,6 +73,8 @@ interface RequestRow extends Record<string, SqlStorageValue> {
   result: string | null;
   shot: string | null;
   decided: number | null;
+  device_id: string | null;
+  device_name: string | null;
 }
 
 const SESSION_COOKIE = "__Host-sonbal";
@@ -75,6 +83,7 @@ const PAIR_CODE_TTL_MS = 10 * 60 * 1000;
 const LOGIN_LINK_TTL_MS = 5 * 60 * 1000;
 const APPROVAL_TTL_MS = 5 * 60 * 1000;
 const QUESTION_TTL_MS = 30 * 60 * 1000;
+const MAX_DEVICES = 10;
 const PING = '{"t":"ping"}';
 const PONG = '{"t":"pong"}';
 const OWNER_ACTIONS = new Set(["screen", "tap", "type", "key", "scroll", "swipe", "open", "wait", "status"]);
@@ -91,7 +100,7 @@ export class Hub extends DurableObject<Env> {
   private sql: SqlStorage;
   /** Screenshots handed to REST callers as links (newest last, kept in memory only). */
   private recentShots = new Map<string, Uint8Array>();
-  private pending = new Map<string, (r: PhoneResult) => void>();
+  private pending = new Map<string, { deviceId: string; resolve: (r: PhoneResult) => void }>();
   private waiters = new Map<string, Set<() => void>>();
   /** This account's id (set by the router on every request); every secret handed out starts with it. */
   private acct = "";
@@ -104,24 +113,37 @@ export class Hub extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
   }
 
+  private addColumnIfMissing(table: string, col: string, type: string): void {
+    const cols = this.sql.exec<{ name: string }>(`PRAGMA table_info(${table})`).toArray();
+    if (!cols.some((c) => c.name === col)) {
+      this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+    }
+  }
+
   private migrate(): void {
     this.sql.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS sessions (h TEXT PRIMARY KEY, created INTEGER NOT NULL, last INTEGER NOT NULL, ua TEXT)",
     );
-    this.sql.exec("CREATE TABLE IF NOT EXISTS codes (h TEXT PRIMARY KEY, kind TEXT NOT NULL, expires INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS codes (h TEXT PRIMARY KEY, kind TEXT NOT NULL, expires INTEGER NOT NULL, meta TEXT)");
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS login_fails (ip TEXT PRIMARY KEY, count INTEGER NOT NULL, since INTEGER NOT NULL)",
     );
     this.sql.exec(`CREATE TABLE IF NOT EXISTS requests (
       id TEXT PRIMARY KEY, kind TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL,
-      category TEXT, title TEXT NOT NULL, detail TEXT, app TEXT, options TEXT, answer TEXT, result TEXT, shot TEXT, decided INTEGER)`);
+      category TEXT, title TEXT NOT NULL, detail TEXT, app TEXT, options TEXT, answer TEXT, result TEXT, shot TEXT, decided INTEGER,
+      device_id TEXT, device_name TEXT)`);
     this.sql.exec(
-      "CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, origin TEXT NOT NULL, action TEXT NOT NULL, ok INTEGER NOT NULL, summary TEXT)",
+      "CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, origin TEXT NOT NULL, action TEXT NOT NULL, ok INTEGER NOT NULL, summary TEXT, device_id TEXT, device_name TEXT)",
     );
+    this.addColumnIfMissing("codes", "meta", "TEXT");
+    this.addColumnIfMissing("requests", "device_id", "TEXT");
+    this.addColumnIfMissing("requests", "device_name", "TEXT");
+    this.addColumnIfMissing("logs", "device_id", "TEXT");
+    this.addColumnIfMissing("logs", "device_name", "TEXT");
   }
 
-  // ------------------------------------------------------------------ kv helpers
+  // ------------------------------------------------------------------ kv & device store helpers
 
   private kvGet<T>(k: string): T | undefined {
     const rows = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = ?", k).toArray();
@@ -138,6 +160,78 @@ export class Hub extends DurableObject<Env> {
 
   private kvDel(k: string): void {
     this.sql.exec("DELETE FROM kv WHERE k = ?", k);
+  }
+
+  private uniqueDeviceName(base: string, existing: DeviceRecord[], skipId?: string): string {
+    const clean = u.clip(base.trim(), 36) || "공기계";
+    const taken = new Set(existing.filter((d) => d.id !== skipId).map((d) => d.name.trim().toLowerCase()));
+    if (!taken.has(clean.toLowerCase())) return clean;
+    for (let n = 2; n < 100; n++) {
+      const candidate = `${clean} ${n}`;
+      if (!taken.has(candidate.toLowerCase())) return candidate;
+    }
+    return `${clean} ${u.shortId().slice(0, 4)}`;
+  }
+
+  private defaultDeviceName(info: Json, existing: DeviceRecord[], requestedName?: string): string {
+    if (requestedName && requestedName.trim()) return this.uniqueDeviceName(requestedName, existing);
+    const label = [info.manufacturer, info.model].filter((v) => typeof v === "string" && v.trim()).join(" ").trim();
+    return this.uniqueDeviceName(label || "공기계", existing);
+  }
+
+  private loadDevices(): DeviceRecord[] {
+    let list = this.kvGet<DeviceRecord[]>("devices");
+    if (!list) {
+      const legacy = this.kvGet<Partial<DeviceRecord>>("device");
+      if (legacy && legacy.id && legacy.tokenHash) {
+        const legacyState = this.kvGet<PhoneState>("phoneState");
+        const info = (legacy.info && typeof legacy.info === "object" ? legacy.info : {}) as Json;
+        list = [
+          {
+            id: legacy.id,
+            name: this.defaultDeviceName(info, []),
+            tokenHash: legacy.tokenHash,
+            agentToken: this.acct ? this.secret(32) : u.randomToken(32),
+            pairedAt: legacy.pairedAt ?? Date.now(),
+            lastSeen: legacy.lastSeen ?? 0,
+            paused: false,
+            info,
+            state: legacyState,
+          },
+        ];
+        this.kvSet("devices", list);
+        this.kvDel("device");
+        this.kvDel("phoneState");
+      } else {
+        list = [];
+      }
+    }
+    let dirty = false;
+    for (const d of list) {
+      if (!d.name) {
+        d.name = this.defaultDeviceName(d.info ?? {}, list, undefined);
+        dirty = true;
+      }
+      if (!d.agentToken && this.acct) {
+        d.agentToken = this.secret(32);
+        dirty = true;
+      }
+    }
+    if (dirty) this.kvSet("devices", list);
+    return list;
+  }
+
+  private saveDevices(list: DeviceRecord[]): void {
+    this.kvSet("devices", list);
+  }
+
+  private primaryDevice(devices = this.loadDevices()): DeviceRecord | null {
+    if (!devices.length) return null;
+    return devices.find((d) => !!this.deviceWs(d.id)) ?? devices[0];
+  }
+
+  private isDevicePaused(dev: DeviceRecord): boolean {
+    return this.ownerPaused() || dev.paused === true;
   }
 
   // ------------------------------------------------------------------ routing
@@ -229,9 +323,28 @@ export class Hub extends DurableObject<Env> {
 
   // ------------------------------------------------------------------ phone connection
 
-  private deviceWs(): WebSocket | null {
-    for (const ws of this.ctx.getWebSockets("device")) {
+  private deviceWs(deviceId?: string | null): WebSocket | null {
+    const sockets = deviceId ? this.ctx.getWebSockets("dev:" + deviceId) : this.ctx.getWebSockets("device");
+    for (const ws of sockets) {
       if (ws.readyState === 1) return ws;
+    }
+    return null;
+  }
+
+  private wsDeviceId(ws: WebSocket): string | null {
+    try {
+      const att = ws.deserializeAttachment() as { deviceId?: string } | null;
+      return typeof att?.deviceId === "string" ? att.deviceId : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async authenticateDeviceToken(token: string | null): Promise<DeviceRecord | null> {
+    if (!token) return null;
+    const h = await u.hashToken(token);
+    for (const dev of this.loadDevices()) {
+      if (await u.safeEqual(h, dev.tokenHash)) return dev;
     }
     return null;
   }
@@ -241,11 +354,11 @@ export class Hub extends DurableObject<Env> {
       return new Response("Expected a WebSocket upgrade", { status: 426 });
     }
     const token = u.bearerToken(req) ?? new URL(req.url).searchParams.get("token");
-    const dev = this.kvGet<DeviceRecord>("device");
-    if (!dev || !token || !(await u.safeEqual(await u.hashToken(token), dev.tokenHash))) {
+    const dev = await this.authenticateDeviceToken(token);
+    if (!dev) {
       return new Response("unauthorized", { status: 401 });
     }
-    for (const old of this.ctx.getWebSockets("device")) {
+    for (const old of this.ctx.getWebSockets("dev:" + dev.id)) {
       try {
         old.close(4002, "replaced by a newer connection");
       } catch {
@@ -255,11 +368,23 @@ export class Hub extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    this.ctx.acceptWebSocket(server, ["device"]);
+    this.ctx.acceptWebSocket(server, ["device", "dev:" + dev.id]);
     server.serializeAttachment({ deviceId: dev.id, since: Date.now() });
-    dev.lastSeen = Date.now();
-    this.kvSet("device", dev);
-    server.send(JSON.stringify({ t: "welcome", paused: this.ownerPaused(), version: u.SERVER_VERSION }));
+    const devices = this.loadDevices();
+    const rec = devices.find((d) => d.id === dev.id);
+    if (rec) {
+      rec.lastSeen = Date.now();
+      this.saveDevices(devices);
+    }
+    server.send(
+      JSON.stringify({
+        t: "welcome",
+        paused: this.isDevicePaused(dev),
+        deviceId: dev.id,
+        deviceName: dev.name,
+        version: u.SERVER_VERSION,
+      }),
+    );
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -271,24 +396,27 @@ export class Hub extends DurableObject<Env> {
       return;
     }
     if (!msg || typeof msg !== "object") return;
+    const deviceId = this.wsDeviceId(ws);
     switch (msg.t) {
       case "ping":
         ws.send(PONG);
         break;
       case "hello":
-        this.onHello(msg);
+        if (deviceId) this.onHello(deviceId, msg);
         break;
       case "res": {
         const id = typeof msg.id === "string" ? msg.id : "";
-        const cb = this.pending.get(id);
-        if (cb) cb(this.sanitizeResult(msg));
+        const entry = this.pending.get(id);
+        if (entry && (!deviceId || entry.deviceId === deviceId)) {
+          entry.resolve(this.sanitizeResult(msg));
+        }
         break;
       }
       case "approval_done":
-        this.onApprovalDone(msg);
+        this.onApprovalDone(deviceId, msg);
         break;
       case "state":
-        this.onPhoneState(msg);
+        if (deviceId) this.onPhoneState(deviceId, msg);
         break;
     }
   }
@@ -307,21 +435,34 @@ export class Hub extends DurableObject<Env> {
   }
 
   private onSocketGone(ws: WebSocket): void {
-    const dev = this.kvGet<DeviceRecord>("device");
+    const deviceId = this.wsDeviceId(ws);
+    if (!deviceId) return;
+    const devices = this.loadDevices();
+    const dev = devices.find((d) => d.id === deviceId);
     if (dev) {
       dev.lastSeen = Date.now();
-      this.kvSet("device", dev);
+      this.saveDevices(devices);
     }
-    const stillOpen = this.ctx.getWebSockets("device").some((s) => s !== ws && s.readyState === 1);
+    const stillOpen = this.ctx.getWebSockets("dev:" + deviceId).some((s) => s !== ws && s.readyState === 1);
     if (!stillOpen) {
-      for (const cb of [...this.pending.values()]) {
-        cb({ ok: false, code: "OFFLINE", error: "The phone disconnected while running the command." });
+      for (const [id, entry] of [...this.pending.entries()]) {
+        if (entry.deviceId === deviceId) {
+          this.pending.delete(id);
+          entry.resolve({
+            ok: false,
+            code: "OFFLINE",
+            error: `Phone "${dev?.name ?? deviceId}" disconnected while running the command.`,
+            deviceId,
+            deviceName: dev?.name,
+          });
+        }
       }
     }
   }
 
-  private onHello(msg: Json): void {
-    const dev = this.kvGet<DeviceRecord>("device");
+  private onHello(deviceId: string, msg: Json): void {
+    const devices = this.loadDevices();
+    const dev = devices.find((d) => d.id === deviceId);
     if (!dev) return;
     const d = (msg.device && typeof msg.device === "object" ? msg.device : {}) as Json;
     dev.info = {
@@ -333,14 +474,14 @@ export class Hub extends DurableObject<Env> {
       screenshot: u.clip(d.screenshot, 30),
     };
     dev.lastSeen = Date.now();
-    this.kvSet("device", dev);
-    this.onPhoneState(msg);
+    this.updateDeviceState(dev, msg);
+    this.saveDevices(devices);
   }
 
-  private onPhoneState(msg: Json): void {
-    const prev = this.kvGet<PhoneState>("phoneState");
+  private updateDeviceState(dev: DeviceRecord, msg: Json): void {
+    const prev = dev.state;
     const app = msg.app && typeof msg.app === "object" ? (msg.app as Json) : undefined;
-    const st: PhoneState = {
+    dev.state = {
       paused: typeof msg.paused === "boolean" ? msg.paused : prev?.paused ?? false,
       app: app ? { pkg: u.clip(app.pkg, 150), label: u.clip(app.label, 80) } : prev?.app,
       battery: typeof msg.battery === "number" ? msg.battery : prev?.battery,
@@ -348,7 +489,15 @@ export class Hub extends DurableObject<Env> {
       screenOn: typeof msg.screenOn === "boolean" ? msg.screenOn : prev?.screenOn,
       updated: Date.now(),
     };
-    this.kvSet("phoneState", st);
+  }
+
+  private onPhoneState(deviceId: string, msg: Json): void {
+    const devices = this.loadDevices();
+    const dev = devices.find((d) => d.id === deviceId);
+    if (!dev) return;
+    dev.lastSeen = Date.now();
+    this.updateDeviceState(dev, msg);
+    this.saveDevices(devices);
   }
 
   private sanitizeResult(msg: Json): PhoneResult {
@@ -372,47 +521,150 @@ export class Hub extends DurableObject<Env> {
     return this.kvGet<boolean>("ownerPaused") === true;
   }
 
-  /** Sends one command to the phone and waits for its reply. */
-  private async command(action: string, args: Json, origin: Origin, timeoutMs = 20000): Promise<PhoneResult> {
-    if (origin === "agent" && this.ownerPaused() && action !== "status") {
-      return { ok: false, code: "PAUSED", error: "The owner paused AI control from the Mano console. Wait until they resume it." };
-    }
-    const ws = this.deviceWs();
-    if (!ws) {
-      const dev = this.kvGet<DeviceRecord>("device");
-      const result: PhoneResult = dev
-        ? {
+  private matchesPhoneQuery(dev: DeviceRecord, query: string): boolean {
+    const q = query.trim().toLowerCase();
+    if (!q) return false;
+    if (dev.id.toLowerCase() === q) return true;
+    if (dev.name.trim().toLowerCase() === q) return true;
+    const model = typeof dev.info?.model === "string" ? dev.info.model.toLowerCase() : "";
+    return dev.name.toLowerCase().includes(q) || (!!model && model.includes(q));
+  }
+
+  private resolveTargetDevice(
+    auth: AgentAuth,
+    targetPhone?: string,
+  ): { ok: true; device: DeviceRecord } | { ok: false; result: PhoneResult } {
+    const devices = this.loadDevices();
+    if (auth.scope === "device") {
+      const dev = devices.find((d) => d.id === auth.deviceId);
+      if (!dev) {
+        return { ok: false, result: { ok: false, code: "OFFLINE", error: "This phone is no longer paired." } };
+      }
+      if (targetPhone && !this.matchesPhoneQuery(dev, targetPhone)) {
+        return {
+          ok: false,
+          result: {
             ok: false,
-            code: "OFFLINE",
-            error: `The phone is not connected (last seen ${this.ago(dev.lastSeen)}). It needs power, Wi-Fi and the Mano accessibility service turned on.`,
-          }
-        : { ok: false, code: "OFFLINE", error: "No phone is paired yet. The owner has to pair one from the Mano console." };
-      return result;
+            code: "PHONE_NOT_FOUND",
+            error: `This token is locked to "${dev.name}" (${dev.id}), not "${targetPhone}". Use that phone's token or the account-wide token.`,
+            deviceId: dev.id,
+            deviceName: dev.name,
+          },
+        };
+      }
+      return { ok: true, device: dev };
+    }
+
+    if (!devices.length) {
+      return {
+        ok: false,
+        result: { ok: false, code: "OFFLINE", error: "No phone is paired yet. The owner has to pair one from the Mano console." },
+      };
+    }
+    const q = targetPhone?.trim();
+    if (q) {
+      const ql = q.toLowerCase();
+      const exactId = devices.find((d) => d.id.toLowerCase() === ql);
+      if (exactId) return { ok: true, device: exactId };
+      const exactName = devices.find((d) => d.name.trim().toLowerCase() === ql);
+      if (exactName) return { ok: true, device: exactName };
+      const partial = devices.filter((d) => this.matchesPhoneQuery(d, q));
+      if (partial.length === 1) return { ok: true, device: partial[0] };
+      if (partial.length > 1) {
+        const list = partial.map((d) => `"${d.name}" (${d.id})`).join(", ");
+        return {
+          ok: false,
+          result: {
+            ok: false,
+            code: "PHONE_REQUIRED",
+            error: `Multiple phones match "${q}": ${list}. Specify the exact phone name or id.`,
+          },
+        };
+      }
+      const available = devices.map((d) => `"${d.name}" (${d.id})`).join(", ");
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          code: "PHONE_NOT_FOUND",
+          error: `No phone matches "${q}". Available phones: ${available}.`,
+        },
+      };
+    }
+    if (devices.length === 1) return { ok: true, device: devices[0] };
+    const online = devices.filter((d) => !!this.deviceWs(d.id));
+    if (online.length === 1) return { ok: true, device: online[0] };
+    const available = devices.map((d) => `"${d.name}" (${d.id}, ${this.deviceWs(d.id) ? "online" : "offline"})`).join(", ");
+    return {
+      ok: false,
+      result: {
+        ok: false,
+        code: "PHONE_REQUIRED",
+        error: `Multiple phones are paired: ${available}. Pass phone="<name>" (or call phone_list) to choose which phone to control.`,
+      },
+    };
+  }
+
+  /** Sends one command to a specific phone and waits for its reply. */
+  private async commandForDevice(
+    dev: DeviceRecord,
+    action: string,
+    args: Json,
+    origin: Origin,
+    timeoutMs = 20000,
+  ): Promise<PhoneResult> {
+    if (origin === "agent" && this.isDevicePaused(dev) && action !== "status") {
+      return {
+        ok: false,
+        code: "PAUSED",
+        error: `The owner paused AI control for "${dev.name}" from the Mano console. Wait until they resume it.`,
+        deviceId: dev.id,
+        deviceName: dev.name,
+      };
+    }
+    const ws = this.deviceWs(dev.id);
+    if (!ws) {
+      return {
+        ok: false,
+        code: "OFFLINE",
+        error: `Phone "${dev.name}" is not connected (last seen ${this.ago(dev.lastSeen)}). It needs power, Wi-Fi and the Mano accessibility service turned on.`,
+        deviceId: dev.id,
+        deviceName: dev.name,
+      };
     }
     const id = crypto.randomUUID();
     const result = await new Promise<PhoneResult>((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        resolve({ ok: false, code: "TIMEOUT", error: `The phone did not answer within ${Math.round(timeoutMs / 1000)} s.` });
+        resolve({
+          ok: false,
+          code: "TIMEOUT",
+          error: `Phone "${dev.name}" did not answer within ${Math.round(timeoutMs / 1000)} s.`,
+          deviceId: dev.id,
+          deviceName: dev.name,
+        });
       }, timeoutMs);
-      this.pending.set(id, (r) => {
-        clearTimeout(timer);
-        this.pending.delete(id);
-        resolve(r);
+      this.pending.set(id, {
+        deviceId: dev.id,
+        resolve: (r) => {
+          clearTimeout(timer);
+          this.pending.delete(id);
+          resolve({ ...r, deviceId: dev.id, deviceName: dev.name });
+        },
       });
       try {
         ws.send(JSON.stringify({ t: "cmd", id, origin, action, args }));
       } catch {
         clearTimeout(timer);
         this.pending.delete(id);
-        resolve({ ok: false, code: "OFFLINE", error: "Could not reach the phone." });
+        resolve({ ok: false, code: "OFFLINE", error: `Could not reach phone "${dev.name}".`, deviceId: dev.id, deviceName: dev.name });
       }
     });
     if (origin === "agent" && result.code === "APPROVAL_REQUIRED" && result.approval) {
-      this.recordApproval(result);
+      this.recordApproval(dev, result);
     }
     if (!(origin === "owner" && (action === "screen" || action === "status"))) {
-      this.log(origin, action, args, result);
+      this.log(origin, action, args, result, dev);
     }
     return result;
   }
@@ -426,7 +678,7 @@ export class Hub extends DurableObject<Env> {
     return `${Math.round(s / 86400)} days ago`;
   }
 
-  private log(origin: Origin, action: string, args: Json, r: PhoneResult): void {
+  private log(origin: Origin, action: string, args: Json, r: PhoneResult, dev?: DeviceRecord | null): void {
     let what = action;
     if (action === "tap") what = args.element ? `tap #${args.element}` : `tap (${args.x},${args.y})`;
     else if (action === "type") {
@@ -437,27 +689,29 @@ export class Hub extends DurableObject<Env> {
     else if (action === "scroll") what = `scroll ${u.clip(args.direction, 10)}`;
     const outcome = r.ok ? "ok" : r.code ?? "error";
     this.sql.exec(
-      "INSERT INTO logs (ts, origin, action, ok, summary) VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO logs (ts, origin, action, ok, summary, device_id, device_name) VALUES (?, ?, ?, ?, ?, ?, ?)",
       Date.now(),
       origin,
       action,
       r.ok ? 1 : 0,
       `${what} → ${outcome}`,
+      dev?.id ?? null,
+      dev?.name ?? null,
     );
     this.sql.exec("DELETE FROM logs WHERE id <= (SELECT id FROM logs ORDER BY id DESC LIMIT 1 OFFSET 300)");
   }
 
   // ------------------------------------------------------------------ approvals & questions
 
-  private recordApproval(r: PhoneResult): void {
+  private recordApproval(dev: DeviceRecord, r: PhoneResult): void {
     const a = r.approval!;
     const screen = r.data?.screen as ScreenData | undefined;
     const now = Date.now();
     const app = screen?.app?.label || screen?.app?.pkg || "";
     const shot = typeof screen?.shot === "string" && screen.shot.length < 1_500_000 ? screen.shot : null;
     this.sql.exec(
-      `INSERT OR REPLACE INTO requests (id, kind, status, created, expires, category, title, detail, app, shot)
-       VALUES (?, 'action', 'pending', ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO requests (id, kind, status, created, expires, category, title, detail, app, shot, device_id, device_name)
+       VALUES (?, 'action', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       a.id,
       now,
       now + APPROVAL_TTL_MS,
@@ -466,14 +720,17 @@ export class Hub extends DurableObject<Env> {
       a.reason,
       u.clip(app, 100),
       shot,
+      dev.id,
+      dev.name,
     );
     // The screenshot is for the owner; the AI gets the text only.
     if (screen) delete screen.shot;
     this.pruneRequests();
     const cat = CATEGORY_KO[a.category] ?? "확인";
+    const multi = this.loadDevices().length > 1;
     this.ctx.waitUntil(
       this.notifyOwner({
-        title: `마노: ${cat} 승인이 필요해요`,
+        title: multi ? `[${dev.name}] 마노: ${cat} 승인이 필요해요` : `마노: ${cat} 승인이 필요해요`,
         body: u.clip(a.title || a.reason, 140),
         url: `/app#req-${a.id}`,
         tag: a.id,
@@ -481,21 +738,29 @@ export class Hub extends DurableObject<Env> {
     );
   }
 
-  private createQuestion(question: string, options: string[]): OwnerRequestView {
+  private createQuestion(question: string, options: string[], dev?: DeviceRecord | null): OwnerRequestView {
     const id = u.shortId();
     const now = Date.now();
     this.sql.exec(
-      `INSERT INTO requests (id, kind, status, created, expires, category, title, options)
-       VALUES (?, 'question', 'pending', ?, ?, 'question', ?, ?)`,
+      `INSERT INTO requests (id, kind, status, created, expires, category, title, options, device_id, device_name)
+       VALUES (?, 'question', 'pending', ?, ?, 'question', ?, ?, ?, ?)`,
       id,
       now,
       now + QUESTION_TTL_MS,
       question,
       JSON.stringify(options),
+      dev?.id ?? null,
+      dev?.name ?? null,
     );
     this.pruneRequests();
+    const multi = this.loadDevices().length > 1;
     this.ctx.waitUntil(
-      this.notifyOwner({ title: "마노: AI가 물어봐요", body: u.clip(question, 140), url: `/app#req-${id}`, tag: id }),
+      this.notifyOwner({
+        title: multi && dev ? `[${dev.name}] 마노: AI가 물어봐요` : "마노: AI가 물어봐요",
+        body: u.clip(question, 140),
+        url: `/app#req-${id}`,
+        tag: id,
+      }),
     );
     return { id, kind: "question", status: "pending", title: question, created: now, expires: now + QUESTION_TTL_MS };
   }
@@ -514,7 +779,7 @@ export class Hub extends DurableObject<Env> {
     if (row.status === "pending" && now > row.expires) {
       row.status = "expired";
       this.sql.exec("UPDATE requests SET status = 'expired' WHERE id = ?", id);
-      if (row.kind === "action") this.deviceWs()?.send(JSON.stringify({ t: "approval", id, approve: false }));
+      if (row.kind === "action") this.deviceWs(row.device_id)?.send(JSON.stringify({ t: "approval", id, approve: false }));
     } else if (row.status === "approved" && now > row.expires + 60_000) {
       row.status = "failed";
       row.result = "The phone did not report back after the approval.";
@@ -589,7 +854,7 @@ export class Hub extends DurableObject<Env> {
         status = "answered";
       }
     } else if (decision === "approve") {
-      const ws = this.deviceWs();
+      const ws = this.deviceWs(row.device_id);
       if (ws) {
         status = "approved";
         ws.send(JSON.stringify({ t: "approval", id, approve: true }));
@@ -599,7 +864,7 @@ export class Hub extends DurableObject<Env> {
       }
     } else {
       status = "denied";
-      this.deviceWs()?.send(JSON.stringify({ t: "approval", id, approve: false }));
+      this.deviceWs(row.device_id)?.send(JSON.stringify({ t: "approval", id, approve: false }));
     }
     this.sql.exec(
       "UPDATE requests SET status = ?, answer = ?, result = ?, decided = ? WHERE id = ?",
@@ -610,27 +875,32 @@ export class Hub extends DurableObject<Env> {
       id,
     );
     this.sql.exec(
-      "INSERT INTO logs (ts, origin, action, ok, summary) VALUES (?, 'owner', 'decide', 1, ?)",
+      "INSERT INTO logs (ts, origin, action, ok, summary, device_id, device_name) VALUES (?, 'owner', 'decide', 1, ?, ?, ?)",
       now,
       `${row.kind === "question" ? "answer" : "approval"} ${id} → ${status}`,
+      row.device_id,
+      row.device_name,
     );
     this.notifyChange(id);
     return { status: 200, body: { ok: true, status } };
   }
 
-  private onApprovalDone(msg: Json): void {
+  private onApprovalDone(deviceId: string | null, msg: Json): void {
     const id = typeof msg.id === "string" ? msg.id : "";
     const row = id ? this.getRequest(id) : null;
     if (!row || row.kind !== "action") return;
+    if (row.device_id && deviceId && row.device_id !== deviceId) return;
     if (row.status !== "approved" && row.status !== "pending") return;
     const status = msg.ok === true ? "done" : "failed";
     const result = u.clip(msg.message, 1000) || (status === "done" ? "Done." : "Failed.");
     this.sql.exec("UPDATE requests SET status = ?, result = ? WHERE id = ?", status, result, id);
     this.sql.exec(
-      "INSERT INTO logs (ts, origin, action, ok, summary) VALUES (?, 'agent', 'approved', ?, ?)",
+      "INSERT INTO logs (ts, origin, action, ok, summary, device_id, device_name) VALUES (?, 'agent', 'approved', ?, ?, ?, ?)",
       Date.now(),
       status === "done" ? 1 : 0,
       `approved action ${id} → ${status}`,
+      row.device_id,
+      row.device_name,
     );
     this.notifyChange(id);
   }
@@ -692,60 +962,81 @@ export class Hub extends DurableObject<Env> {
     if (!code || code.length > 100) return u.json({ error: "invalid_code" }, { status: 400 });
     const h = await u.hashToken(code);
     const rows = this.sql
-      .exec<{ expires: number }>("SELECT expires FROM codes WHERE h = ? AND kind = 'pair'", h)
+      .exec<{ expires: number; meta: string | null }>("SELECT expires, meta FROM codes WHERE h = ? AND kind = 'pair'", h)
       .toArray();
     if (!rows.length || rows[0].expires < Date.now()) {
       return u.json({ error: "invalid_or_expired_code" }, { status: 400 });
     }
+    const devices = this.loadDevices();
+    if (devices.length >= MAX_DEVICES) {
+      return u.json({ error: "too_many_devices", max: MAX_DEVICES }, { status: 400 });
+    }
     this.sql.exec("DELETE FROM codes WHERE h = ?", h);
-    const token = this.secret(32);
-    const d = (body.device && typeof body.device === "object" ? body.device : {}) as Json;
-    const dev: DeviceRecord = {
-      id: u.shortId(),
-      tokenHash: await u.hashToken(token),
-      pairedAt: Date.now(),
-      lastSeen: 0,
-      info: { model: u.clip(d.model, 80), manufacturer: u.clip(d.manufacturer, 80), android: u.clip(d.android, 20) },
-    };
-    for (const old of this.ctx.getWebSockets("device")) {
+    let requestedName = typeof body.name === "string" ? body.name : "";
+    if (!requestedName && rows[0].meta) {
       try {
-        old.close(4001, "unpaired: a new phone was paired");
+        const meta = JSON.parse(rows[0].meta) as { name?: string };
+        if (typeof meta.name === "string") requestedName = meta.name;
       } catch {
         /* ignore */
       }
     }
-    this.kvSet("device", dev);
-    this.kvDel("phoneState");
+    const token = this.secret(32);
+    const d = (body.device && typeof body.device === "object" ? body.device : {}) as Json;
+    const info: Json = {
+      model: u.clip(d.model, 80),
+      manufacturer: u.clip(d.manufacturer, 80),
+      android: u.clip(d.android, 20),
+    };
+    const dev: DeviceRecord = {
+      id: u.shortId(),
+      name: this.defaultDeviceName(info, devices, requestedName),
+      tokenHash: await u.hashToken(token),
+      agentToken: this.secret(32),
+      pairedAt: Date.now(),
+      lastSeen: 0,
+      paused: false,
+      info,
+    };
+    devices.push(dev);
+    this.saveDevices(devices);
     this.rememberOrigin(req);
-    return u.json({ token, deviceId: dev.id, name: "sonbal", version: u.SERVER_VERSION });
+    return u.json({ token, deviceId: dev.id, deviceName: dev.name, name: "sonbal", version: u.SERVER_VERSION });
   }
 
   /**
    * The paired phone shows the owner how to connect an AI (address, token, guides) right in the app.
-   * Authenticated with the phone's own device token; the phone already belongs to the owner.
+   * Authenticated with the phone's own device token; returns this phone's dedicated AI token and guides.
    */
   private async deviceAgentInfo(req: Request, url: URL): Promise<Response> {
     if (req.method !== "GET") return new Response("Method not allowed", { status: 405 });
-    const token = u.bearerToken(req);
-    const dev = this.kvGet<DeviceRecord>("device");
-    if (!dev || !token || !(await u.safeEqual(await u.hashToken(token), dev.tokenHash))) {
+    const dev = await this.authenticateDeviceToken(u.bearerToken(req));
+    if (!dev) {
       return u.json({ error: "unauthorized" }, { status: 401 });
     }
-    const t = this.ensureAgentToken();
+    const t = dev.agentToken;
     return u.json({
+      deviceId: dev.id,
+      deviceName: dev.name,
       mcpUrl: `${url.origin}/mcp/${t}`,
       token: t,
-      pickleBrief: pickleBrief(url.origin),
-      rolePrompt: rolePrompt(),
+      pickleBrief: pickleBrief(url.origin, { deviceName: dev.name }),
+      rolePrompt: rolePrompt({ deviceName: dev.name }),
       console: `${url.origin}/app`,
     });
   }
 
-  private async newCode(kind: "pair" | "login", ttl: number): Promise<{ code: string; expires: number }> {
+  private async newCode(kind: "pair" | "login", ttl: number, meta?: Json): Promise<{ code: string; expires: number }> {
     const code = this.secret(24);
     const expires = Date.now() + ttl;
     this.sql.exec("DELETE FROM codes WHERE expires < ?", Date.now());
-    this.sql.exec("INSERT INTO codes (h, kind, expires) VALUES (?, ?, ?)", await u.hashToken(code), kind, expires);
+    this.sql.exec(
+      "INSERT INTO codes (h, kind, expires, meta) VALUES (?, ?, ?, ?)",
+      await u.hashToken(code),
+      kind,
+      expires,
+      meta ? JSON.stringify(meta) : null,
+    );
     return { code, expires };
   }
 
@@ -890,53 +1181,104 @@ export class Hub extends DurableObject<Env> {
 
   // ------------------------------------------------------------------ AI-facing endpoints
 
-  private async agentAuthorized(req: Request, pathToken: string | null): Promise<boolean> {
+  private async resolveAgentAuth(req: Request, pathToken: string | null): Promise<AgentAuth | null> {
     const token = pathToken || u.bearerToken(req);
+    if (!token) return null;
+    for (const dev of this.loadDevices()) {
+      if (dev.agentToken && (await u.safeEqual(token, dev.agentToken))) {
+        return { scope: "device", deviceId: dev.id };
+      }
+    }
     const expected = this.kvGet<string>("agentToken");
-    if (!token || !expected) return false;
-    return u.safeEqual(token, expected);
+    if (expected && (await u.safeEqual(token, expected))) {
+      return { scope: "account" };
+    }
+    return null;
   }
 
-  private agentBackend(): ToolBackend {
+  private phoneSummary(dev: DeviceRecord): PhoneSummary {
+    const st = dev.state;
+    const model = [dev.info?.manufacturer, dev.info?.model].filter((v) => typeof v === "string" && v.trim()).join(" ").trim();
     return {
-      phone: (action, args, timeoutMs) => this.command(action, args, "agent", timeoutMs),
-      askOwner: async (question, options) => this.createQuestion(question, options),
+      id: dev.id,
+      name: dev.name,
+      online: !!this.deviceWs(dev.id),
+      last_seen: dev.lastSeen ? this.ago(dev.lastSeen) : "never",
+      paused: this.isDevicePaused(dev) || (st?.paused ?? false),
+      model: model || undefined,
+      app: st?.app?.label ?? st?.app?.pkg ?? null,
+      battery: st?.battery ?? null,
+      charging: st?.charging ?? null,
+    };
+  }
+
+  private agentBackend(auth: AgentAuth): ToolBackend {
+    return {
+      listPhones: () => {
+        const devices = this.loadDevices();
+        const visible = auth.scope === "device" ? devices.filter((d) => d.id === auth.deviceId) : devices;
+        return visible.map((d) => this.phoneSummary(d));
+      },
+      phone: async (action, args, targetPhone, timeoutMs) => {
+        const resolved = this.resolveTargetDevice(auth, targetPhone);
+        if (!resolved.ok) return resolved.result;
+        return this.commandForDevice(resolved.device, action, args, "agent", timeoutMs);
+      },
+      askOwner: async (question, options, targetPhone) => {
+        const resolved = this.resolveTargetDevice(auth, targetPhone);
+        return this.createQuestion(question, options, resolved.ok ? resolved.device : null);
+      },
       waitForOwner: (id, ms) => this.waitForRequest(id, ms),
-      serverStatus: () => {
-        const dev = this.kvGet<DeviceRecord>("device");
-        const st = this.kvGet<PhoneState>("phoneState");
+      serverStatus: (targetPhone) => {
+        const devices = this.loadDevices();
+        const visible = auth.scope === "device" ? devices.filter((d) => d.id === auth.deviceId) : devices;
+        const resolved = this.resolveTargetDevice(auth, targetPhone);
+        const dev = resolved.ok ? resolved.device : this.primaryDevice(visible);
+        const st = dev?.state;
+        const pending = this.sql
+          .exec<{ n: number }>("SELECT COUNT(*) AS n FROM requests WHERE status = 'pending' AND expires > ?", Date.now())
+          .one().n;
         return {
+          scope: auth.scope,
+          phone_count: visible.length,
           phone_paired: !!dev,
-          phone_online: !!this.deviceWs(),
+          phone_id: dev?.id ?? null,
+          phone_name: dev?.name ?? null,
+          phone_online: dev ? !!this.deviceWs(dev.id) : false,
           last_seen: dev?.lastSeen ? this.ago(dev.lastSeen) : "never",
-          paused_by_owner_console: this.ownerPaused(),
+          paused_by_owner_console: dev ? this.isDevicePaused(dev) : this.ownerPaused(),
           paused_on_phone: st?.paused ?? false,
-          pending_owner_requests: this.sql
-            .exec<{ n: number }>("SELECT COUNT(*) AS n FROM requests WHERE status = 'pending' AND expires > ?", Date.now())
-            .one().n,
+          pending_owner_requests: pending,
+          ...(visible.length > 1 ? { phones: visible.map((d) => this.phoneSummary(d)) } : {}),
         };
       },
     };
   }
 
-  private runAgentTool(name: string, args: Json): Promise<ToolOutput> {
-    return runTool(name, args, this.agentBackend());
+  private runAgentTool(auth: AgentAuth, name: string, args: Json): Promise<ToolOutput> {
+    return runTool(name, args, this.agentBackend(auth));
   }
 
   private async mcp(req: Request, p: string): Promise<Response> {
     const self = new URL(req.url).origin;
-    const host: McpHost = {
-      callTool: (name, args) => this.runAgentTool(name, args),
-      isAllowedOrigin: (o) => this.isAllowedOrigin(o, self),
-    };
-    if (req.method === "OPTIONS") return handleMcpHttp(req, host);
+    if (req.method === "OPTIONS") {
+      return handleMcpHttp(req, {
+        callTool: async () => ({ content: [], isError: true }),
+        isAllowedOrigin: (o) => this.isAllowedOrigin(o, self),
+      });
+    }
     const pathToken = p.startsWith("/mcp/") ? decodeURIComponent(p.slice(5)) : null;
-    if (!(await this.agentAuthorized(req, pathToken))) {
+    const auth = await this.resolveAgentAuth(req, pathToken);
+    if (!auth) {
       return new Response(
         JSON.stringify({ jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized: missing or wrong Mano token" } }),
         { status: 401, headers: { "Content-Type": "application/json", "WWW-Authenticate": 'Bearer realm="sonbal"' } },
       );
     }
+    const host: McpHost = {
+      callTool: (name, args) => this.runAgentTool(auth, name, args),
+      isAllowedOrigin: (o) => this.isAllowedOrigin(o, self),
+    };
     return handleMcpHttp(req, host);
   }
 
@@ -961,25 +1303,32 @@ export class Hub extends DurableObject<Env> {
         headers: { ...cors, "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "no-store" },
       });
     }
-    if (!(await this.agentAuthorized(req, null))) {
+    const auth = await this.resolveAgentAuth(req, null);
+    if (!auth) {
       return u.json({ error: "unauthorized" }, { status: 401, headers: { ...cors, "WWW-Authenticate": 'Bearer realm="sonbal"' } });
     }
     if (p === "/api/v1/health") {
-      const dev = this.kvGet<DeviceRecord>("device");
-      const st = this.kvGet<PhoneState>("phoneState");
+      const devices = this.loadDevices();
+      const visible = auth.scope === "device" ? devices.filter((d) => d.id === auth.deviceId) : devices;
+      const dev = this.primaryDevice(visible);
+      const st = dev?.state;
       return u.json(
         {
           ok: true,
           name: "mano",
           version: u.SERVER_VERSION,
+          scope: auth.scope,
           phone: {
+            id: dev?.id ?? null,
+            name: dev?.name ?? null,
             paired: !!dev,
-            online: !!this.deviceWs(),
+            online: dev ? !!this.deviceWs(dev.id) : false,
             last_seen: dev?.lastSeen ? this.ago(dev.lastSeen) : "never",
             app: st?.app?.label ?? st?.app?.pkg ?? null,
             battery: st?.battery ?? null,
           },
-          paused: this.ownerPaused() || (st?.paused ?? false),
+          phones: visible.map((d) => this.phoneSummary(d)),
+          paused: dev ? this.isDevicePaused(dev) || (st?.paused ?? false) : this.ownerPaused(),
           guide: `${reqUrl.origin}/api/v1/guide`,
         },
         { headers: cors },
@@ -1003,7 +1352,7 @@ export class Hub extends DurableObject<Env> {
     if (req.method !== "POST") return u.json({ error: "use_post" }, { status: 405, headers: cors });
     const body = await req.json().catch(() => ({}));
     const args = body && typeof body === "object" && !Array.isArray(body) ? (body as Json) : {};
-    const out = await this.runAgentTool(name, args);
+    const out = await this.runAgentTool(auth, name, args);
     const textOut = out.content
       .filter((c) => c.type === "text")
       .map((c) => c.text)
@@ -1056,7 +1405,7 @@ export class Hub extends DurableObject<Env> {
         title: "Mano phone control",
         version: u.SERVER_VERSION,
         description:
-          "Operate the owner's spare Android phone. Payments, identity verification and finance apps require the owner's approval.",
+          "Operate the owner's spare Android phone(s). Payments, identity verification and finance apps require the owner's approval.",
       },
       servers: [{ url: url.origin }],
       components: { securitySchemes: { bearerAuth: { type: "http", scheme: "bearer" } } },
@@ -1066,6 +1415,18 @@ export class Hub extends DurableObject<Env> {
   }
 
   // ------------------------------------------------------------------ owner console API
+
+  private closeDeviceSockets(deviceId: string | null, reason: string): void {
+    const sockets = deviceId ? this.ctx.getWebSockets("dev:" + deviceId) : this.ctx.getWebSockets("device");
+    for (const ws of sockets) {
+      try {
+        ws.send(JSON.stringify({ t: "bye", reason: "unpaired" }));
+        ws.close(4001, reason);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
 
   private async ownerApi(req: Request, url: URL): Promise<Response> {
     if (!(await this.ownerSession(req))) return u.json({ error: "login_required" }, { status: 401 });
@@ -1096,10 +1457,54 @@ export class Hub extends DurableObject<Env> {
       return u.json(r.body, { status: r.status });
     }
 
+    m = /^devices\/([a-z0-9]{6,40})\/rename$/.exec(p);
+    if (m && method === "POST") {
+      const b = await body();
+      const rawName = typeof b.name === "string" ? b.name.trim() : "";
+      if (!rawName || rawName.length > 40) return u.json({ error: "invalid_name" }, { status: 400 });
+      const devices = this.loadDevices();
+      const dev = devices.find((d) => d.id === m![1]);
+      if (!dev) return u.json({ error: "device_not_found" }, { status: 404 });
+      dev.name = this.uniqueDeviceName(rawName, devices, dev.id);
+      this.saveDevices(devices);
+      return u.json({ ok: true, id: dev.id, name: dev.name });
+    }
+
+    m = /^devices\/([a-z0-9]{6,40})\/agent-token$/.exec(p);
+    if (m && method === "POST") {
+      const devices = this.loadDevices();
+      const dev = devices.find((d) => d.id === m![1]);
+      if (!dev) return u.json({ error: "device_not_found" }, { status: 404 });
+      const t = this.secret(32);
+      dev.agentToken = t;
+      this.saveDevices(devices);
+      return u.json({ ok: true, deviceId: dev.id, mcpUrl: `${url.origin}/mcp/${t}`, token: t });
+    }
+
     if (p === "pause" && method === "POST") {
-      const paused = (await body()).paused === true;
+      const b = await body();
+      const paused = b.paused === true;
+      const deviceId = typeof b.deviceId === "string" && b.deviceId.trim() ? b.deviceId.trim() : null;
+      const devices = this.loadDevices();
+      if (deviceId) {
+        const dev = devices.find((d) => d.id === deviceId);
+        if (!dev) return u.json({ error: "device_not_found" }, { status: 404 });
+        dev.paused = paused;
+        this.saveDevices(devices);
+        this.deviceWs(dev.id)?.send(JSON.stringify({ t: "set", paused: this.isDevicePaused(dev) }));
+        this.sql.exec(
+          "INSERT INTO logs (ts, origin, action, ok, summary, device_id, device_name) VALUES (?, 'owner', 'pause', 1, ?, ?, ?)",
+          Date.now(),
+          paused ? "AI paused from console" : "AI resumed from console",
+          dev.id,
+          dev.name,
+        );
+        return u.json({ ok: true, deviceId: dev.id, paused });
+      }
       this.kvSet("ownerPaused", paused);
-      this.deviceWs()?.send(JSON.stringify({ t: "set", paused }));
+      for (const dev of devices) {
+        this.deviceWs(dev.id)?.send(JSON.stringify({ t: "set", paused: this.isDevicePaused(dev) }));
+      }
       this.sql.exec(
         "INSERT INTO logs (ts, origin, action, ok, summary) VALUES (?, 'owner', 'pause', 1, ?)",
         Date.now(),
@@ -1109,7 +1514,9 @@ export class Hub extends DurableObject<Env> {
     }
 
     if (p === "pair" && method === "POST") {
-      const { code, expires } = await this.newCode("pair", PAIR_CODE_TTL_MS);
+      const b = await body();
+      const name = typeof b.name === "string" ? u.clip(b.name.trim(), 40) : "";
+      const { code, expires } = await this.newCode("pair", PAIR_CODE_TTL_MS, name ? { name } : undefined);
       return u.json({ url: `${url.origin}/p/${code}`, expires });
     }
 
@@ -1126,16 +1533,20 @@ export class Hub extends DurableObject<Env> {
     }
 
     if (p === "unpair" && method === "POST") {
+      const b = await body();
+      const deviceId = typeof b.deviceId === "string" && b.deviceId.trim() ? b.deviceId.trim() : null;
+      if (deviceId) {
+        const devices = this.loadDevices();
+        const next = devices.filter((d) => d.id !== deviceId);
+        if (next.length === devices.length) return u.json({ error: "device_not_found" }, { status: 404 });
+        this.saveDevices(next);
+        this.closeDeviceSockets(deviceId, "unpaired by owner");
+        return u.json({ ok: true, deviceId });
+      }
+      this.saveDevices([]);
       this.kvDel("device");
       this.kvDel("phoneState");
-      for (const ws of this.ctx.getWebSockets("device")) {
-        try {
-          ws.send(JSON.stringify({ t: "bye", reason: "unpaired" }));
-          ws.close(4001, "unpaired by owner");
-        } catch {
-          /* ignore */
-        }
-      }
+      this.closeDeviceSockets(null, "unpaired by owner");
       return u.json({ ok: true });
     }
 
@@ -1178,7 +1589,13 @@ export class Hub extends DurableObject<Env> {
       const action = String(b.action ?? "");
       if (!OWNER_ACTIONS.has(action)) return u.json({ error: "unknown_action" }, { status: 400 });
       const args = b.args && typeof b.args === "object" ? (b.args as Json) : {};
-      const r = await this.command(action, args, "owner", action === "open" || action === "wait" ? 25000 : 20000);
+      const devices = this.loadDevices();
+      const deviceId = typeof b.deviceId === "string" && b.deviceId.trim() ? b.deviceId.trim() : null;
+      const dev = deviceId ? devices.find((d) => d.id === deviceId) ?? null : this.primaryDevice(devices);
+      if (!dev) {
+        return u.json({ ok: false, code: "OFFLINE", error: "No phone is paired yet." });
+      }
+      const r = await this.commandForDevice(dev, action, args, "owner", action === "open" || action === "wait" ? 25000 : 20000);
       return u.json(r);
     }
 
@@ -1224,8 +1641,8 @@ export class Hub extends DurableObject<Env> {
   }
 
   private async ownerState(url: URL): Promise<Json> {
-    const dev = this.kvGet<DeviceRecord>("device");
-    const st = this.kvGet<PhoneState>("phoneState");
+    const devices = this.loadDevices();
+    const primary = this.primaryDevice(devices);
     const token = this.ensureAgentToken();
     const now = Date.now();
     // Apply lazy expiry before listing.
@@ -1237,7 +1654,7 @@ export class Hub extends DurableObject<Env> {
     const requests = this.sql
       .exec<RequestRow>(
         `SELECT id, kind, status, created, expires, category, title, detail, app, options, answer, result,
-                CASE WHEN shot IS NULL THEN NULL ELSE 'y' END AS shot, decided
+                CASE WHEN shot IS NULL THEN NULL ELSE 'y' END AS shot, decided, device_id, device_name
          FROM requests ORDER BY (status = 'pending') DESC, created DESC LIMIT 30`,
       )
       .toArray()
@@ -1256,22 +1673,60 @@ export class Hub extends DurableObject<Env> {
         result: r.result,
         hasShot: r.shot === "y",
         decided: r.decided,
+        deviceId: r.device_id,
+        deviceName: r.device_name,
       }));
     const logs = this.sql
-      .exec<{ ts: number; origin: string; action: string; ok: number; summary: string }>(
-        "SELECT ts, origin, action, ok, summary FROM logs ORDER BY id DESC LIMIT 60",
+      .exec<{ ts: number; origin: string; action: string; ok: number; summary: string; device_id: string | null; device_name: string | null }>(
+        "SELECT ts, origin, action, ok, summary, device_id, device_name FROM logs ORDER BY id DESC LIMIT 60",
       )
-      .toArray();
+      .toArray()
+      .map((l) => ({
+        ts: l.ts,
+        origin: l.origin,
+        action: l.action,
+        ok: l.ok,
+        summary: l.summary,
+        deviceId: l.device_id,
+        deviceName: l.device_name,
+      }));
     const subs = this.kvGet<StoredSub[]>("pushSubs") ?? [];
+    const deviceViews = devices.map((dev) => ({
+      id: dev.id,
+      name: dev.name,
+      pairedAt: dev.pairedAt,
+      lastSeen: dev.lastSeen,
+      info: dev.info,
+      online: !!this.deviceWs(dev.id),
+      paused: { owner: dev.paused === true, global: this.ownerPaused(), phone: dev.state?.paused ?? false },
+      phone: dev.state ?? null,
+      agent: {
+        mcpUrl: `${url.origin}/mcp/${dev.agentToken}`,
+        token: dev.agentToken,
+        restBase: `${url.origin}/api/v1/tools`,
+        openapi: `${url.origin}/openapi.json`,
+        pickleBrief: pickleBrief(url.origin, { deviceName: dev.name }),
+        rolePrompt: rolePrompt({ deviceName: dev.name }),
+      },
+    }));
+    const primaryView = primary ? deviceViews.find((d) => d.id === primary.id) ?? null : null;
     return {
       version: u.SERVER_VERSION,
       now,
       account: { username: this.kvGet<string>("username") ?? null },
-      device: dev
-        ? { id: dev.id, pairedAt: dev.pairedAt, lastSeen: dev.lastSeen, info: dev.info, online: !!this.deviceWs() }
+      devices: deviceViews,
+      device: primaryView
+        ? {
+            id: primaryView.id,
+            name: primaryView.name,
+            pairedAt: primaryView.pairedAt,
+            lastSeen: primaryView.lastSeen,
+            info: primaryView.info,
+            online: primaryView.online,
+          }
         : null,
-      phone: st ?? null,
-      paused: { owner: this.ownerPaused(), phone: st?.paused ?? false },
+      phone: primaryView?.phone ?? null,
+      paused: { owner: this.ownerPaused(), phone: primaryView?.phone?.paused ?? false },
       requests,
       logs,
       agent: {
@@ -1279,8 +1734,8 @@ export class Hub extends DurableObject<Env> {
         token,
         restBase: `${url.origin}/api/v1/tools`,
         openapi: `${url.origin}/openapi.json`,
-        pickleBrief: pickleBrief(url.origin),
-        rolePrompt: rolePrompt(),
+        pickleBrief: pickleBrief(url.origin, { multiPhone: devices.length > 1 }),
+        rolePrompt: rolePrompt({ multiPhone: devices.length > 1 }),
       },
       push: { subscriptions: subs.map((s) => ({ endpoint: s.endpoint, ua: s.ua, created: s.created })) },
       ntfy: { topic: this.kvGet<string>("ntfyTopic") ?? null, server: this.env.NTFY_SERVER || "https://ntfy.sh" },

@@ -150,8 +150,9 @@ class MainActivity : Activity() {
             return
         }
         box.visibility = View.VISIBLE
-        box.addView(title("AI 연결", "쓰는 AI 하나만 하면 돼요"))
         val info = agentInfo
+        val sub = if (!info?.deviceName.isNullOrBlank()) "${info!!.deviceName} 전용 · 쓰는 AI 하나만 하면 돼요" else "쓰는 AI 하나만 하면 돼요"
+        box.addView(title("AI 연결", sub))
         if (info == null) {
             box.addView(muted("연결 정보를 불러오는 중…"))
             val server = settings.serverUrl

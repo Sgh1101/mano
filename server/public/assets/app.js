@@ -5,10 +5,47 @@
 
   const $ = (id) => document.getElementById(id);
   let state = null;
+  let selectedDeviceId = localStorage.getItem("mano.selectedDevice") || "";
+  let aiScope = localStorage.getItem("mano.aiScope") || "device"; // "device" | "account"
   let screenSize = null; // {w, h} of the last screenshot
   let liveTimer = null;
   let pairTimer = null;
   let busy = false;
+
+  function devicesList() {
+    return (state && Array.isArray(state.devices) ? state.devices : []);
+  }
+
+  function currentDevice() {
+    const list = devicesList();
+    if (!list.length) return null;
+    const found = list.find((d) => d.id === selectedDeviceId);
+    if (found) return found;
+    const picked = list.find((d) => d.online) || list[0];
+    selectedDeviceId = picked.id;
+    return picked;
+  }
+
+  function activeAgent() {
+    const dev = currentDevice();
+    if (aiScope === "device" && dev && dev.agent) return { scope: "device", dev, agent: dev.agent };
+    return { scope: "account", dev: null, agent: state.agent };
+  }
+
+  function selectDevice(id) {
+    selectedDeviceId = id;
+    try { localStorage.setItem("mano.selectedDevice", id); } catch {}
+    $("screen").removeAttribute("src");
+    $("screenInfo").textContent = "";
+    screenSize = null;
+    if (state) {
+      renderPhoneBar();
+      renderStatus();
+      renderPairing();
+      renderAgent();
+      if (location.hash === "#screen") refreshScreen();
+    }
+  }
 
   // ------------------------------------------------------------ helpers
 
@@ -96,29 +133,58 @@
 
   // ------------------------------------------------------------ rendering
 
+  function renderPhoneBar() {
+    const bar = $("phoneBar");
+    const list = devicesList();
+    bar.replaceChildren();
+    if (list.length < 2) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    const cur = currentDevice();
+    for (const d of list) {
+      bar.append(
+        el(
+          "button",
+          { type: "button", class: "phone-chip" + (cur && cur.id === d.id ? " active" : ""), onclick: () => selectDevice(d.id) },
+          el("span", { class: "dot" + (d.online ? " ok" : "") }),
+          d.name || "공기계",
+        ),
+      );
+    }
+  }
+
   function renderStatus() {
     const s = state;
+    const list = devicesList();
+    const dev = currentDevice();
     const grid = $("statusGrid");
     grid.replaceChildren();
     const top = $("topStatus");
-    const dev = s.device;
+    const onlineCount = list.filter((d) => d.online).length;
+    const devPaused = dev ? (dev.paused.owner || dev.paused.global || dev.paused.phone) : s.paused.owner;
+
     let pillText, pillClass;
-    if (!dev) [pillText, pillClass] = ["폰 미연결", "bad"];
+    if (!list.length) [pillText, pillClass] = ["폰 미연결", "bad"];
+    else if (list.length > 1) [pillText, pillClass] = [onlineCount + "/" + list.length + "대 온라인", onlineCount ? "ok" : "bad"];
     else if (!dev.online) [pillText, pillClass] = ["폰 오프라인", "bad"];
-    else if (s.paused.owner || s.paused.phone) [pillText, pillClass] = ["일시정지", "warn"];
+    else if (devPaused) [pillText, pillClass] = ["일시정지", "warn"];
     else [pillText, pillClass] = ["연결됨", "ok"];
     top.className = "pill " + pillClass;
     top.replaceChildren(el("span", { class: "dot" }), pillText);
 
     const pending = (s.requests || []).filter((r) => r.status === "pending").length;
-    let heroTitle, heroSub;
-    if (!dev) [heroTitle, heroSub] = ["공기계를 연결해 주세요", "아래 시작하기를 따라 하면 3분이면 끝나요"];
-    else if (!dev.online) [heroTitle, heroSub] = ["공기계가 오프라인이에요", "마지막 연결 " + ago(dev.lastSeen) + " · 전원과 와이파이를 확인해 주세요"];
-    else if (s.paused.owner || s.paused.phone) [heroTitle, heroSub] = ["AI가 쉬고 있어요", "일시정지 중에는 AI의 모든 명령을 거절해요"];
-    else if (pending) [heroTitle, heroSub] = ["승인을 기다리고 있어요", "확인할 요청 " + pending + "건이 있어요"];
-    else [heroTitle, heroSub] = ["AI가 일할 준비가 됐어요", "결제·본인인증 직전에는 꼭 멈추고 물어볼게요"];
-    $("hero").className = "hero " + (pending && pillClass === "ok" ? "warn" : pillClass);
-    $("heroKicker").textContent = dev ? [((dev.info || {}).manufacturer || ""), ((dev.info || {}).model || "공기계")].join(" ").trim() : "공기계 없음";
+    let heroTitle, heroSub, heroTone;
+    if (!dev) [heroTitle, heroSub, heroTone] = ["공기계를 연결해 주세요", "아래 시작하기를 따라 하면 3분이면 끝나요", "bad"];
+    else if (!dev.online) [heroTitle, heroSub, heroTone] = ["공기계가 오프라인이에요", "마지막 연결 " + ago(dev.lastSeen) + " · 전원과 와이파이를 확인해 주세요", "bad"];
+    else if (devPaused) [heroTitle, heroSub, heroTone] = ["AI가 쉬고 있어요", "일시정지 중에는 AI의 모든 명령을 거절해요", "warn"];
+    else if (pending) [heroTitle, heroSub, heroTone] = ["승인을 기다리고 있어요", "확인할 요청 " + pending + "건이 있어요", "warn"];
+    else [heroTitle, heroSub, heroTone] = ["AI가 일할 준비가 됐어요", "결제·본인인증 직전에는 꼭 멈추고 물어볼게요", "ok"];
+    $("hero").className = "hero " + heroTone;
+    const model = dev ? [((dev.info || {}).manufacturer || ""), ((dev.info || {}).model || "")].join(" ").trim() : "";
+    $("heroKicker").textContent = dev ? (dev.name + (model && model !== dev.name ? " · " + model : "")) : "공기계 없음";
+    $("screenTitle").textContent = dev && list.length > 1 ? dev.name + " 화면" : "화면";
     const badge = $("tabBadge");
     badge.textContent = String(pending);
     badge.classList.toggle("hidden", !pending);
@@ -127,14 +193,15 @@
 
     const stat = (label, value) => grid.append(el("div", { class: "stat" }, el("span", { text: label }), el("b", { text: value })));
     if (dev) {
-      const ph = s.phone || {};
+      const ph = dev.phone || {};
       stat("연결", dev.online ? "온라인" : ago(dev.lastSeen));
       if (typeof ph.battery === "number") stat("배터리", ph.battery + "%" + (ph.charging ? " ⚡" : ""));
       if (ph.app) stat("지금 화면", ph.app.label || ph.app.pkg || "-");
     }
-    $("pauseToggle").checked = !!s.paused.owner;
+    $("pauseLabel").textContent = dev && list.length > 1 ? dev.name + " AI 일시정지" : "AI 일시정지";
+    $("pauseToggle").checked = dev ? !!(dev.paused.owner || dev.paused.global) : !!s.paused.owner;
     const note = $("pauseNote");
-    if (s.paused.phone) {
+    if (dev && dev.paused.phone) {
       note.textContent = "공기계에서 직접 일시정지했어요. 공기계의 마노 알림에서 '재개'를 누르면 풀려요.";
       note.classList.remove("hidden");
     } else note.classList.add("hidden");
@@ -146,7 +213,7 @@
   function renderSetup() {
     const s = state;
     const steps = [
-      { done: !!s.device, title: "공기계 연결", sub: "QR을 만들어 공기계로 찍어요", go: "connect", anchor: "pairCard" },
+      { done: devicesList().length > 0, title: "공기계 연결", sub: "QR을 만들어 공기계로 찍어요", go: "connect", anchor: "pairCard" },
       { done: (s.logs || []).some((l) => l.origin === "agent"), title: "AI 연결", sub: "그록·피클·Claude 중 하나에 연결해요", go: "connect", anchor: "aiCard" },
       { done: s.push.subscriptions.length > 0 || !!s.ntfy.topic, title: "승인 알림 켜기", sub: "내 폰으로 승인 요청을 받아요", go: "settings", anchor: "notifyCard" },
     ];
@@ -247,6 +314,7 @@
     card.append(el("h3", { text: r.title }));
     const facts = el("dl", { class: "facts" });
     const fact = (k, v) => v && facts.append(el("dt", { text: k }), el("dd", { text: v }));
+    if (r.deviceName && devicesList().length > 1) fact("공기계", r.deviceName);
     if (r.kind === "question") fact("질문", r.detail || r.title);
     else {
       fact("앱", r.app);
@@ -278,6 +346,7 @@
             class: "text-btn",
             text: "AI 대신 직접 할게요",
             onclick: () => {
+              if (r.deviceId) selectDevice(r.deviceId);
               decide(r.id, "deny", "", true);
               location.hash = "#screen";
               refreshScreen();
@@ -303,27 +372,66 @@
     return card;
   }
 
+  async function renameDevice(d) {
+    const next = prompt("새 공기계 이름을 입력해 주세요 (최대 40자)", d.name || "");
+    if (next === null) return;
+    const trimmed = next.trim();
+    if (!trimmed) return toast("이름을 입력해 주세요");
+    const r = await api("devices/" + d.id + "/rename", { name: trimmed });
+    if (r.error) toast("이름을 바꾸지 못했어요");
+    else {
+      toast("이름을 '" + r.name + "'(으)로 바꿨어요");
+      refresh();
+    }
+  }
+
+  async function unpairDevice(d) {
+    if (!confirm("'" + d.name + "' 연결을 해제할까요? 다시 쓰려면 QR로 연결해야 해요.")) return;
+    const r = await api("unpair", { deviceId: d.id });
+    if (r.error) toast("해제하지 못했어요");
+    else {
+      toast("'" + d.name + "' 연결을 해제했어요");
+      refresh();
+    }
+  }
+
   function renderPairing() {
-    const s = state;
+    const list = devicesList();
+    const cur = currentDevice();
+    $("deviceCount").textContent = list.length ? list.length + "대" : "";
     const info = $("pairedInfo");
     info.replaceChildren();
-    if (s.device) {
-      const d = s.device.info || {};
+    for (const dev of list) {
+      const d = dev.info || {};
+      const model = [d.manufacturer, d.model].filter(Boolean).join(" ").trim();
+      const sub = [model && model !== dev.name ? model : "", "연결 " + new Date(dev.pairedAt).toLocaleDateString("ko-KR")].filter(Boolean).join(" · ");
       info.append(
         el(
-          "p",
-          {},
-          el("span", { class: "pill " + (s.device.online ? "ok" : "bad"), text: s.device.online ? "연결됨" : "오프라인" }),
-          " ",
-          [d.manufacturer, d.model].filter(Boolean).join(" ") || "공기계",
-          " · 연결한 날 " + new Date(s.device.pairedAt).toLocaleDateString("ko-KR"),
+          "div",
+          { class: "device-row" },
+          el(
+            "div",
+            { class: "cell-text", onclick: () => selectDevice(dev.id), style: "cursor:pointer" },
+            el(
+              "b",
+              {},
+              el("span", { class: "pill " + (dev.online ? "ok" : "bad"), text: dev.online ? "온라인" : "오프라인" }),
+              " ",
+              dev.name || "공기계",
+              cur && cur.id === dev.id && list.length > 1 ? " (선택됨)" : "",
+            ),
+            el("span", { text: sub }),
+          ),
+          el(
+            "div",
+            { class: "device-actions" },
+            el("button", { class: "small", text: "이름", onclick: () => renameDevice(dev) }),
+            el("button", { class: "small bad", text: "해제", onclick: () => unpairDevice(dev) }),
+          ),
         ),
       );
-      $("btnPair").textContent = "다른 폰으로 바꾸기 (QR)";
-    } else {
-      $("btnPair").textContent = "연결 QR 만들기";
     }
-    $("btnUnpair").classList.toggle("hidden", !s.device);
+    $("btnPair").textContent = list.length ? "공기계 추가 (QR)" : "연결 QR 만들기";
   }
 
   function renderAccount() {
@@ -333,11 +441,31 @@
   }
 
   function renderAgent() {
-    const a = state.agent;
+    const list = devicesList();
+    const dev = currentDevice();
+    const bar = $("aiScopeBar");
+    bar.classList.toggle("hidden", !dev);
+    if (dev) {
+      $("btnScopeDevice").textContent = dev.name + " 전용";
+      $("btnScopeDevice").classList.toggle("active", aiScope === "device");
+      $("btnScopeAccount").classList.toggle("active", aiScope !== "device");
+    }
+    const { scope, agent: a } = activeAgent();
+    $("aiScopeLabel").textContent = scope === "device" && dev ? dev.name + " 전용" : list.length > 1 ? "전체 폰 통합" : "";
+    $("aiScopeHint").textContent =
+      scope === "device" && dev
+        ? "'" + dev.name + "'만 조작하는 전용 주소·토큰이에요. 폰마다 다른 AI에 연결할 때 쓰세요."
+        : list.length > 1
+          ? "연결된 모든 공기계(" + list.map((d) => d.name).join(", ") + ")를 폰 이름으로 골라 조작할 수 있는 통합 주소·토큰이에요."
+          : "이 주소와 토큰으로 AI를 연결해요.";
     $("mcpUrl").value = a.mcpUrl;
     $("cliHint").textContent = "claude mcp add --transport http mano " + a.mcpUrl;
     $("restBase").textContent = a.restBase + "/<tool>";
     $("openapiLink").href = a.openapi;
+    $("btnRotate").textContent =
+      scope === "device" && dev
+        ? "'" + dev.name + "' 전용 주소·토큰 새로 만들기"
+        : "통합 주소·토큰 새로 만들기 (기존 연결 끊기)";
   }
 
   function renderPush() {
@@ -373,15 +501,19 @@
   function renderLog() {
     const box = $("log");
     box.replaceChildren();
+    const multi = devicesList().length > 1;
     for (const l of state.logs || []) {
       const t = new Date(l.ts);
+      const summary = el("span", { class: l.ok ? "" : "err" });
+      if (multi && l.deviceName) summary.append(el("span", { class: "dev-tag", text: l.deviceName }));
+      summary.append(friendlyLog(l.summary));
       box.append(
         el(
           "div",
           {},
           el("span", { class: "t", text: t.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) }),
           el("span", { class: "who " + l.origin, text: l.origin === "agent" ? "AI" : "나" }),
-          el("span", { class: l.ok ? "" : "err", text: friendlyLog(l.summary) }),
+          summary,
         ),
       );
     }
@@ -391,6 +523,7 @@
   async function refresh() {
     try {
       state = await api("state");
+      renderPhoneBar();
       renderStatus();
       renderRequests();
       renderPairing();
@@ -419,7 +552,10 @@
     if (busy) return null;
     busy = true;
     try {
-      const r = await api("control", { action, args: args || {} });
+      const dev = currentDevice();
+      const payload = { action, args: args || {} };
+      if (dev) payload.deviceId = dev.id;
+      const r = await api("control", payload);
       if (!r.ok) toast(r.error || r.code || "실패했어요");
       return r;
     } finally {
@@ -490,14 +626,32 @@
   });
 
   $("pauseToggle").addEventListener("change", async (e) => {
-    await api("pause", { paused: e.target.checked });
-    toast(e.target.checked ? "AI 조작을 멈췄어요" : "AI 조작을 다시 허용했어요");
+    const dev = currentDevice();
+    const list = devicesList();
+    if (dev && list.length > 1) {
+      await api("pause", { paused: e.target.checked, deviceId: dev.id });
+      toast(e.target.checked ? "'" + dev.name + "' AI 조작을 멈췄어요" : "'" + dev.name + "' AI 조작을 다시 허용했어요");
+    } else {
+      await api("pause", { paused: e.target.checked });
+      toast(e.target.checked ? "AI 조작을 멈췄어요" : "AI 조작을 다시 허용했어요");
+    }
     refresh();
   });
 
+  $("btnScopeDevice").addEventListener("click", () => {
+    aiScope = "device";
+    try { localStorage.setItem("mano.aiScope", aiScope); } catch {}
+    if (state) renderAgent();
+  });
+  $("btnScopeAccount").addEventListener("click", () => {
+    aiScope = "account";
+    try { localStorage.setItem("mano.aiScope", aiScope); } catch {}
+    if (state) renderAgent();
+  });
+
   $("btnPair").addEventListener("click", async () => {
-    if (state && state.device && !confirm("새 폰을 연결하면 지금 연결된 공기계는 끊겨요. 계속할까요?")) return;
-    const r = await api("pair", {});
+    const name = $("pairName").value.trim();
+    const r = await api("pair", name ? { name } : {});
     if (r.error) return toast("QR을 만들지 못했어요");
     $("pairUrl").value = r.url;
     $("pairQr").src = "/owner/api/qr?text=" + encodeURIComponent(r.url);
@@ -512,16 +666,12 @@
     pairTimer = setInterval(tick, 1000);
   });
 
-  $("btnUnpair").addEventListener("click", async () => {
-    if (!confirm("공기계 연결을 해제할까요? 다시 쓰려면 QR로 다시 연결해야 해요.")) return;
-    await api("unpair", {});
-    toast("연결을 해제했어요");
-    refresh();
-  });
-
   $("btnRotate").addEventListener("click", async () => {
-    if (!confirm("새 주소를 만들면 지금 AI에 등록한 주소는 더 이상 작동하지 않아요. 계속할까요?")) return;
-    await api("agent-token", {});
+    const { scope, dev } = activeAgent();
+    const label = scope === "device" && dev ? "'" + dev.name + "' 전용" : "통합";
+    if (!confirm(label + " 새 주소를 만들면 지금 AI에 등록한 주소는 더 이상 작동하지 않아요. 계속할까요?")) return;
+    if (scope === "device" && dev) await api("devices/" + dev.id + "/agent-token", {});
+    else await api("agent-token", {});
     toast("새 주소를 만들었어요. AI 커넥터 주소를 바꿔 주세요.");
     refresh();
   });
@@ -540,13 +690,8 @@
     toast(done);
   }
 
-  // Guide for agents that cannot add an MCP connector (e.g. Pickle): pasted into their chat.
-  // It never contains the token; the agent asks for it and the owner pastes it separately.
-
-  // Standing instructions for agents that already have the phone_* tools (MCP connector): Grok Bot, Claude projects…
-
-  $("btnGrokUrl").addEventListener("click", () => copyText(state.agent.mcpUrl, "주소를 복사했어요. Grok 커넥터에 붙여 넣으세요"));
-  $("btnGrokPrompt").addEventListener("click", () => copyText(state.agent.rolePrompt, "첫 프롬프트를 복사했어요. 그록봇에 붙여 넣으세요"));
+  $("btnGrokUrl").addEventListener("click", () => copyText(activeAgent().agent.mcpUrl, "주소를 복사했어요. Grok 커넥터에 붙여 넣으세요"));
+  $("btnGrokPrompt").addEventListener("click", () => copyText(activeAgent().agent.rolePrompt, "첫 프롬프트를 복사했어요. 그록봇에 붙여 넣으세요"));
   $("btnPassword").addEventListener("click", async () => {
     const current = $("pwCurrent").value;
     const next = $("pwNext").value;
@@ -576,8 +721,8 @@
     else toast(res.status === 403 ? "비밀번호가 맞지 않아요" : "삭제하지 못했어요");
   });
 
-  $("btnPickleBrief").addEventListener("click", () => copyText(state.agent.pickleBrief, "안내문을 복사했어요. 피클 채팅창에 붙여 넣으세요"));
-  $("btnPickleToken").addEventListener("click", () => copyText(state.agent.token, "토큰을 복사했어요. 피클이 물어볼 때 붙여 넣으세요"));
+  $("btnPickleBrief").addEventListener("click", () => copyText(activeAgent().agent.pickleBrief, "안내문을 복사했어요. 피클 채팅창에 붙여 넣으세요"));
+  $("btnPickleToken").addEventListener("click", () => copyText(activeAgent().agent.token, "토큰을 복사했어요. 피클이 물어볼 때 붙여 넣으세요"));
 
   document.querySelectorAll("[data-copy]").forEach((b) =>
     b.addEventListener("click", async () => {

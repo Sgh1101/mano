@@ -67,7 +67,7 @@ object PairingClient {
 
 /** What the owner needs to connect an AI, fetched with this phone's own device token. */
 object AgentInfoClient {
-    data class Info(val mcpUrl: String, val token: String, val pickleBrief: String, val rolePrompt: String)
+    data class Info(val mcpUrl: String, val token: String, val pickleBrief: String, val rolePrompt: String, val deviceName: String = "")
 
     suspend fun fetch(server: String, deviceToken: String): Info? = withContext(Dispatchers.IO) {
         val req = Request.Builder()
@@ -80,7 +80,13 @@ object AgentInfoClient {
             Http.client.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return@withContext null
                 val j = JSONObject(res.body?.string().orEmpty())
-                Info(j.getString("mcpUrl"), j.getString("token"), j.getString("pickleBrief"), j.getString("rolePrompt"))
+                Info(
+                    j.getString("mcpUrl"),
+                    j.getString("token"),
+                    j.getString("pickleBrief"),
+                    j.getString("rolePrompt"),
+                    j.optString("deviceName"),
+                )
             }
         } catch (e: Exception) {
             null

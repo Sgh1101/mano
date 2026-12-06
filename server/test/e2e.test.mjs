@@ -379,12 +379,17 @@ test("pairing: one-time code, device token, websocket", async () => {
   const j = await r.json();
   assert.ok(j.token.length >= 43);
   deviceToken = j.token;
-  // the phone app can show how to connect an AI
+  // the phone app can show how to connect an AI (with its own per-phone token)
   const ai = await (await fetch(`${BASE}/api/device/agent`, { headers: { Authorization: "Bearer " + deviceToken } })).json();
-  assert.equal(ai.token, agentToken);
+  assert.ok(ai.token.length >= 43);
+  assert.notEqual(ai.token, agentToken, "each phone has its own dedicated AI token");
+  assert.equal(ai.deviceId, j.deviceId);
+  assert.equal(ai.deviceName, j.deviceName);
   assert.match(ai.mcpUrl, /\/mcp\//);
   assert.match(ai.pickleBrief, /<MANO_TOKEN>/);
-  assert.ok(!ai.pickleBrief.includes(agentToken));
+  assert.match(ai.pickleBrief, /스와이프/);
+  assert.match(ai.rolePrompt, /스와이프/);
+  assert.ok(!ai.pickleBrief.includes(ai.token));
   r = await fetch(`${BASE}/api/device/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, device: {} }) });
   assert.equal(r.status, 400, "pairing codes are single use");
 
@@ -405,6 +410,8 @@ test("pairing: one-time code, device token, websocket", async () => {
   const s = await owner("state");
   assert.equal(s.body.device.online, true);
   assert.equal(s.body.device.info.model, "SM-G960N");
+  assert.equal(s.body.devices.length, 1);
+  assert.equal(s.body.devices[0].agent.token, ai.token);
   assert.equal(s.body.phone.battery, 88);
 });
 
@@ -418,6 +425,7 @@ test("MCP legacy handshake + tools", async () => {
   assert.equal(r.body.result.protocolVersion, "2025-06-18");
   assert.ok(r.body.result.capabilities.tools);
   assert.match(r.body.result.instructions, /wait_for_owner/);
+  assert.match(r.body.result.instructions, /swipe up/i);
 
   const n = await fetch(`${BASE}/mcp/${agentToken}`, {
     method: "POST",
@@ -429,7 +437,7 @@ test("MCP legacy handshake + tools", async () => {
   r = await legacyRpc("tools/list", {}, { headers: { "MCP-Protocol-Version": "2025-06-18" } });
   const names = r.body.result.tools.map((t) => t.name);
   assert.deepEqual(names, [
-    "phone_status", "phone_screen", "phone_tap", "phone_type", "phone_scroll", "phone_swipe",
+    "phone_list", "phone_status", "phone_screen", "phone_tap", "phone_type", "phone_scroll", "phone_swipe",
     "phone_key", "phone_open", "phone_list_apps", "phone_wait", "ask_owner", "wait_for_owner",
   ]);
 
@@ -475,7 +483,7 @@ test("MCP 2026-07-28 stateless requests", async () => {
   assert.equal(r.body.result._meta["io.modelcontextprotocol/serverInfo"].name, "mano");
 
   r = await modernRpc("tools/list");
-  assert.equal(r.body.result.tools.length, 12);
+  assert.equal(r.body.result.tools.length, 13);
   assert.equal(r.body.result.cacheScope, "private");
 
   r = await modernRpc("tools/call", { name: "phone_tap", arguments: { element: 2 } });
@@ -592,7 +600,7 @@ test("REST API + OpenAPI", async () => {
   let r = await fetch(`${BASE}/api/v1/tools`);
   assert.equal(r.status, 401);
   r = await fetch(`${BASE}/api/v1/tools`, { headers: { Authorization: `Bearer ${agentToken}` } });
-  assert.equal((await r.json()).tools.length, 12);
+  assert.equal((await r.json()).tools.length, 13);
   r = await fetch(`${BASE}/api/v1/tools/phone_list_apps`, {
     method: "POST",
     headers: { Authorization: `Bearer ${agentToken}`, "Content-Type": "application/json" },
@@ -631,6 +639,7 @@ test("REST API + OpenAPI", async () => {
   const guide = await r.text();
   assert.match(guide, /Authorization: Bearer <MANO_TOKEN>/);
   assert.match(guide, /APPROVAL REQUIRED/);
+  assert.match(guide, /스와이프/);
   assert.ok(!guide.includes(agentToken), "the guide never contains the token");
   r = await fetch(`${BASE}/api/v1/health`);
   assert.equal(r.status, 401);
@@ -645,6 +654,7 @@ test("REST API + OpenAPI", async () => {
   const spec = await r.json();
   assert.equal(spec.openapi, "3.1.0");
   assert.ok(spec.paths["/api/v1/tools/phone_tap"].post);
+  assert.ok(spec.paths["/api/v1/tools/phone_list"].post);
 });
 
 test("web push is encrypted for the subscriber (RFC 8291) and VAPID-signed", async () => {
@@ -775,4 +785,150 @@ test("the paired phone can show the AI connection details", async () => {
   const st = await owner("state");
   assert.match(st.body.agent.pickleBrief, /api\/v1\/guide/);
   assert.match(st.body.agent.rolePrompt, /phone_status/);
+});
+
+test("multiple phones on one account: per-phone tokens, names, routing, pause and unpair", async () => {
+  const connectNamedPhone = (tok, appLabel, model) =>
+    new Promise((resolve, reject) => {
+      const ws = new WebSocket(`${BASE.replace("http", "ws")}/device/ws`, {
+        headers: { Authorization: `Bearer ${tok}` },
+      });
+      ws.on("unexpected-response", (_q, res) => reject(new Error(`ws rejected ${res.statusCode}`)));
+      ws.on("error", reject);
+      ws.on("message", (raw) => {
+        const msg = JSON.parse(raw.toString());
+        if (msg.t === "welcome") {
+          ws.send(
+            JSON.stringify({
+              t: "hello",
+              device: { model, manufacturer: "samsung", android: "13", sdk: 33, app: "0.2.0", screenshot: "accessibility" },
+              paused: false,
+              app: { pkg: "com.example." + model.toLowerCase(), label: appLabel },
+              battery: 77,
+              charging: true,
+              screenOn: true,
+            }),
+          );
+          resolve(ws);
+          return;
+        }
+        if (msg.t === "cmd") {
+          const reply = (r) => ws.send(JSON.stringify({ t: "res", id: msg.id, ...r }));
+          if (msg.action === "screen") {
+            return reply({ ok: true, data: screen({ app: { pkg: "com.example", label: appLabel } }) });
+          }
+          return reply({ ok: true, data: { message: `${appLabel}:${msg.action}`, screen: screen({ app: { pkg: "com.example", label: appLabel } }) } });
+        }
+      });
+    });
+
+  // Pair phone 1 with a preset name "거실폰"
+  let p1 = await owner("pair", { name: "거실폰" });
+  const c1 = p1.body.url.split("/p/")[1];
+  const j1 = await (
+    await fetch(`${BASE}/api/device/pair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: c1, device: { model: "S21", manufacturer: "samsung", android: "13" } }),
+    })
+  ).json();
+  assert.equal(j1.deviceName, "거실폰");
+
+  // Pair phone 2 with a default name, then rename it to "안방폰"
+  let p2 = await owner("pair", {});
+  const c2 = p2.body.url.split("/p/")[1];
+  const j2 = await (
+    await fetch(`${BASE}/api/device/pair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: c2, device: { model: "Pixel7", manufacturer: "Google", android: "14" } }),
+    })
+  ).json();
+  const ren = await owner(`devices/${j2.deviceId}/rename`, { name: "안방폰" });
+  assert.equal(ren.status, 200);
+  assert.equal(ren.body.name, "안방폰");
+
+  // Connect both phones simultaneously
+  const ws1 = await connectNamedPhone(j1.token, "쿠팡", "S21");
+  const ws2 = await connectNamedPhone(j2.token, "배민", "Pixel7");
+  await new Promise((r) => setTimeout(r, 250));
+
+  try {
+    const st = await owner("state");
+    assert.equal(st.body.devices.length, 2);
+    const d1 = st.body.devices.find((d) => d.id === j1.deviceId);
+    const d2 = st.body.devices.find((d) => d.id === j2.deviceId);
+    assert.equal(d1.online, true);
+    assert.equal(d2.online, true);
+    assert.notEqual(d1.agent.token, d2.agent.token, "each phone gets its own AI token");
+    assert.notEqual(d1.agent.token, st.body.agent.token, "phone token differs from account-wide token");
+    assert.match(d1.agent.rolePrompt, /거실폰/);
+    assert.match(d2.agent.rolePrompt, /안방폰/);
+
+    // Per-phone /api/device/agent returns that specific phone's token & name
+    const ai2 = await (await fetch(`${BASE}/api/device/agent`, { headers: { Authorization: "Bearer " + j2.token } })).json();
+    assert.equal(ai2.token, d2.agent.token);
+    assert.equal(ai2.deviceName, "안방폰");
+
+    // Device-scoped token for 거실폰 automatically targets 거실폰 and refuses 안방폰
+    let r = await legacyRpc("tools/call", { name: "phone_screen", arguments: { screenshot: false } }, { token: d1.agent.token });
+    assert.match(r.body.result.content[0].text, /Phone: 거실폰/);
+    assert.match(r.body.result.content[0].text, /App: 쿠팡/);
+
+    r = await legacyRpc("tools/call", { name: "phone_screen", arguments: { screenshot: false, phone: "안방폰" } }, { token: d1.agent.token });
+    assert.equal(r.body.result.isError, true);
+    assert.match(r.body.result.content[0].text, /PHONE NOT FOUND/);
+
+    // Device-scoped token for 안방폰 automatically targets 안방폰
+    r = await legacyRpc("tools/call", { name: "phone_screen", arguments: { screenshot: false } }, { token: d2.agent.token });
+    assert.match(r.body.result.content[0].text, /Phone: 안방폰/);
+    assert.match(r.body.result.content[0].text, /App: 배민/);
+
+    // Account-wide token sees both phones via phone_list and targets by name
+    r = await modernRpc("tools/call", { name: "phone_list", arguments: {} });
+    assert.match(r.body.result.content[0].text, /거실폰/);
+    assert.match(r.body.result.content[0].text, /안방폰/);
+
+    // Account-wide token without phone arg asks to disambiguate when 2 phones are online
+    r = await modernRpc("tools/call", { name: "phone_screen", arguments: { screenshot: false } });
+    assert.equal(r.body.result.isError, true);
+    assert.match(r.body.result.content[0].text, /PHONE SELECTION REQUIRED/);
+
+    // Account-wide token WITH phone="안방폰" targets 안방폰
+    r = await modernRpc("tools/call", { name: "phone_screen", arguments: { screenshot: false, phone: "안방폰" } });
+    assert.equal(r.body.result.isError, undefined);
+    assert.match(r.body.result.content[0].text, /Phone: 안방폰/);
+    assert.match(r.body.result.content[0].text, /App: 배민/);
+
+    // Per-phone pause pauses ONLY 거실폰 while 안방폰 still works
+    await owner("pause", { paused: true, deviceId: j1.deviceId });
+    r = await legacyRpc("tools/call", { name: "phone_screen", arguments: { screenshot: false } }, { token: d1.agent.token });
+    assert.equal(r.body.result.isError, true);
+    assert.match(r.body.result.content[0].text, /PAUSED BY OWNER/);
+    r = await legacyRpc("tools/call", { name: "phone_screen", arguments: { screenshot: false } }, { token: d2.agent.token });
+    assert.equal(r.body.result.isError, undefined);
+    await owner("pause", { paused: false, deviceId: j1.deviceId });
+
+    // Rotating 거실폰's token revokes only 거실폰's old token
+    const rot = await owner(`devices/${j1.deviceId}/agent-token`, {});
+    assert.equal(rot.status, 200);
+    r = await legacyRpc("tools/list", {}, { path: `/mcp/${d1.agent.token}` });
+    assert.equal(r.status, 401);
+    r = await legacyRpc("tools/list", {}, { path: `/mcp/${rot.body.token}` });
+    assert.equal(r.status, 200);
+    r = await legacyRpc("tools/list", {}, { path: `/mcp/${d2.agent.token}` });
+    assert.equal(r.status, 200);
+
+    // Unpairing 안방폰 closes only 안방폰 while 거실폰 stays online
+    const ws2Closed = new Promise((resolve) => ws2.on("close", (code) => resolve(code)));
+    await owner("unpair", { deviceId: j2.deviceId });
+    assert.equal(await ws2Closed, 4001);
+    const stAfter = await owner("state");
+    assert.equal(stAfter.body.devices.length, 1);
+    assert.equal(stAfter.body.devices[0].name, "거실폰");
+    assert.equal(stAfter.body.devices[0].online, true);
+  } finally {
+    try { ws1.close(); } catch {}
+    try { ws2.close(); } catch {}
+  }
 });
