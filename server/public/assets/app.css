@@ -414,6 +414,19 @@ main.doc .mark img { width: 40px; height: 40px; border-radius: 10px; }
 
 .log .dev-tag { font-size: .72rem; color: var(--muted); background: var(--elevated-2); padding: .06rem .45rem; border-radius: 999px; margin-right: .35rem; }
 
+.mb { margin-bottom: .9rem; }
+.live-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+.live-card {
+  background: var(--elevated); -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material);
+  box-shadow: var(--rim); border-radius: 24px; padding: 1.05rem;
+}
+.live-card-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: .8rem; }
+.live-card-title { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+.live-card-title b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-card-sub { color: var(--muted); font-size: .8rem; }
+
 @media (min-width: 900px) {
   main { padding-top: 1.5rem; }
+  main.wide { max-width: 960px; }
+  main.wide .live-grid.multi { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }

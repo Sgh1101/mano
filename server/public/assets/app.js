@@ -7,10 +7,10 @@
   let state = null;
   let selectedDeviceId = localStorage.getItem("mano.selectedDevice") || "";
   let aiScope = localStorage.getItem("mano.aiScope") || "device"; // "device" | "account"
-  let screenSize = null; // {w, h} of the last screenshot
+  const liveCards = new Map(); // deviceId -> { root, pill, nameEl, subEl, wrap, img, info, size }
+  const busyDevices = new Set();
   let liveTimer = null;
   let pairTimer = null;
-  let busy = false;
 
   function devicesList() {
     return (state && Array.isArray(state.devices) ? state.devices : []);
@@ -35,15 +35,15 @@
   function selectDevice(id) {
     selectedDeviceId = id;
     try { localStorage.setItem("mano.selectedDevice", id); } catch {}
-    $("screen").removeAttribute("src");
-    $("screenInfo").textContent = "";
-    screenSize = null;
     if (state) {
       renderPhoneBar();
       renderStatus();
       renderPairing();
       renderAgent();
-      if (location.hash === "#screen") refreshScreen();
+      if (location.hash === "#screen") {
+        const card = liveCards.get(id);
+        if (card) card.root.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     }
   }
 
@@ -184,7 +184,8 @@
     $("hero").className = "hero " + heroTone;
     const model = dev ? [((dev.info || {}).manufacturer || ""), ((dev.info || {}).model || "")].join(" ").trim() : "";
     $("heroKicker").textContent = dev ? (dev.name + (model && model !== dev.name ? " · " + model : "")) : "공기계 없음";
-    $("screenTitle").textContent = dev && list.length > 1 ? dev.name + " 화면" : "화면";
+    $("screenTitle").textContent = list.length > 1 ? "화면 (" + list.length + "대)" : "화면";
+    $("btnRefreshAll").lastChild.textContent = list.length > 1 ? "모든 화면 보기" : "화면 보기";
     const badge = $("tabBadge");
     badge.textContent = String(pending);
     badge.classList.toggle("hidden", !pending);
@@ -257,8 +258,10 @@
     const tab = TABS.includes(h) ? h : "home";
     document.querySelectorAll("section.tab").forEach((sec) => sec.classList.toggle("hidden", sec.dataset.tab !== tab));
     document.querySelectorAll(".tabbar a").forEach((a) => a.classList.toggle("active", a.dataset.go === tab));
+    const main = document.querySelector("main");
+    if (main) main.classList.toggle("wide", tab === "screen" && devicesList().length > 1);
     if (TABS.includes(h)) window.scrollTo(0, 0);
-    if (tab === "screen" && !$("screen").getAttribute("src")) refreshScreen();
+    if (tab === "screen") refreshAllScreens(true);
   }
   window.addEventListener("hashchange", showTab);
 
@@ -346,10 +349,14 @@
             class: "text-btn",
             text: "AI 대신 직접 할게요",
             onclick: () => {
-              if (r.deviceId) selectDevice(r.deviceId);
+              const targetId = r.deviceId || currentDevice()?.id;
+              if (targetId) selectDevice(targetId);
               decide(r.id, "deny", "", true);
               location.hash = "#screen";
-              refreshScreen();
+              if (targetId) {
+                refreshScreen(targetId);
+                setTimeout(() => liveCards.get(targetId)?.root.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+              }
             },
           }),
         ),
@@ -520,11 +527,142 @@
     if (!box.childElementCount) box.append(el("p", { class: "muted", text: "기록이 없어요." }));
   }
 
+  function makeLiveCard(dev) {
+    const id = dev.id;
+    const pill = el("span", { class: "pill" });
+    const nameEl = el("b", {});
+    const subEl = el("div", { class: "live-card-sub" });
+    const img = el("img", { class: "screen", alt: (dev.name || "공기계") + " 화면" });
+    const wrap = el("div", { class: "screen-wrap" }, img);
+    const info = el("p", { class: "footnote tc" });
+    const typeInput = el("input", { type: "text", placeholder: "입력할 글자 (먼저 입력칸을 탭)", autocomplete: "off" });
+
+    const card = { id, root: null, pill, nameEl, subEl, wrap, img, info, size: null };
+
+    img.addEventListener("click", async (ev) => {
+      if (!card.size) return;
+      const rect = img.getBoundingClientRect();
+      const border = 6;
+      const x = ((ev.clientX - rect.left - border) / (rect.width - border * 2)) * card.size.w;
+      const y = ((ev.clientY - rect.top - border) / (rect.height - border * 2)) * card.size.h;
+      const mark = el("span", { class: "tapmark" });
+      mark.style.left = ev.clientX - rect.left + "px";
+      mark.style.top = ev.clientY - rect.top + "px";
+      wrap.append(mark);
+      setTimeout(() => mark.remove(), 900);
+      await control(id, "tap", { x: Math.round(x), y: Math.round(y) });
+      afterAction(id);
+    });
+
+    const keyBtn = (label, key) =>
+      el("button", {
+        type: "button",
+        text: label,
+        onclick: async () => {
+          await control(id, "key", { key });
+          afterAction(id);
+        },
+      });
+    const scrollBtn = (label, direction) =>
+      el("button", {
+        type: "button",
+        text: label,
+        onclick: async () => {
+          await control(id, "scroll", { direction });
+          afterAction(id);
+        },
+      });
+
+    card.root = el(
+      "div",
+      { class: "live-card", id: "live-" + id },
+      el(
+        "div",
+        { class: "live-card-head" },
+        el("div", {}, el("div", { class: "live-card-title" }, pill, nameEl), subEl),
+        el("button", { type: "button", class: "small", text: "새로고침", onclick: () => refreshScreen(id) }),
+      ),
+      el(
+        "div",
+        { class: "live" },
+        wrap,
+        info,
+        el(
+          "div",
+          { class: "keys" },
+          keyBtn("뒤로", "back"),
+          keyBtn("홈", "home"),
+          keyBtn("최근 앱", "recents"),
+          scrollBtn("스크롤 ↑", "up"),
+          scrollBtn("스크롤 ↓", "down"),
+          keyBtn("엔터", "enter"),
+        ),
+        el(
+          "div",
+          { class: "typebar" },
+          typeInput,
+          el("button", {
+            type: "button",
+            class: "primary",
+            text: "입력",
+            onclick: async () => {
+              if (!typeInput.value) return toast("입력할 글자를 써 주세요");
+              const r = await control(id, "type", { text: typeInput.value });
+              if (r && r.ok) typeInput.value = "";
+              afterAction(id);
+            },
+          }),
+        ),
+      ),
+    );
+    return card;
+  }
+
+  function renderLiveGrid() {
+    const grid = $("liveGrid");
+    const list = devicesList();
+    const main = document.querySelector("main");
+    if (main) main.classList.toggle("wide", location.hash === "#screen" && list.length > 1);
+    grid.classList.toggle("multi", list.length > 1);
+
+    const activeIds = new Set(list.map((d) => d.id));
+    for (const [id, card] of [...liveCards.entries()]) {
+      if (!activeIds.has(id)) {
+        card.root.remove();
+        liveCards.delete(id);
+      }
+    }
+    if (!list.length) {
+      grid.replaceChildren(el("div", { class: "group empty" }, "연결된 공기계가 없어요", el("span", { text: "연결 탭에서 공기계를 먼저 추가해 주세요." })));
+      return;
+    }
+    if (grid.firstElementChild && grid.firstElementChild.classList.contains("empty")) {
+      grid.replaceChildren();
+    }
+    for (const dev of list) {
+      let card = liveCards.get(dev.id);
+      if (!card) {
+        card = makeLiveCard(dev);
+        liveCards.set(dev.id, card);
+        grid.append(card.root);
+      }
+      card.pill.className = "pill " + (dev.online ? "ok" : "bad");
+      card.pill.textContent = dev.online ? "온라인" : "오프라인";
+      card.nameEl.textContent = dev.name || "공기계";
+      const ph = dev.phone || {};
+      const bits = [];
+      if (typeof ph.battery === "number") bits.push("배터리 " + ph.battery + "%" + (ph.charging ? " ⚡" : ""));
+      if (ph.app && (ph.app.label || ph.app.pkg)) bits.push(ph.app.label || ph.app.pkg);
+      card.subEl.textContent = bits.join(" · ");
+    }
+  }
+
   async function refresh() {
     try {
       state = await api("state");
       renderPhoneBar();
       renderStatus();
+      renderLiveGrid();
       renderRequests();
       renderPairing();
       renderAgent();
@@ -548,79 +686,53 @@
     refresh();
   }
 
-  async function control(action, args) {
-    if (busy) return null;
-    busy = true;
+  async function control(deviceId, action, args) {
+    if (!deviceId || busyDevices.has(deviceId)) return null;
+    busyDevices.add(deviceId);
     try {
-      const dev = currentDevice();
-      const payload = { action, args: args || {} };
-      if (dev) payload.deviceId = dev.id;
-      const r = await api("control", payload);
+      const r = await api("control", { deviceId, action, args: args || {} });
       if (!r.ok) toast(r.error || r.code || "실패했어요");
       return r;
     } finally {
-      busy = false;
+      busyDevices.delete(deviceId);
     }
   }
 
-  async function refreshScreen() {
-    const r = await control("screen", { screenshot: true });
-    if (!r || !r.ok) return;
+  async function refreshScreen(deviceId) {
+    const id = deviceId || currentDevice()?.id;
+    if (!id) return;
+    const card = liveCards.get(id);
+    const r = await control(id, "screen", { screenshot: true });
+    if (!r || !r.ok || !card) return;
     const d = r.data || {};
-    screenSize = { w: d.w, h: d.h };
-    const img = $("screen");
-    if (d.shot) img.src = "data:image/jpeg;base64," + d.shot;
-    else img.removeAttribute("src");
+    card.size = { w: d.w, h: d.h };
+    if (d.shot) card.img.src = "data:image/jpeg;base64," + d.shot;
+    else card.img.removeAttribute("src");
     const app = d.app ? d.app.label || d.app.pkg : "";
-    $("screenInfo").textContent = (app ? app + " · " : "") + (d.shotErr ? "스크린샷 불가: " + d.shotErr : new Date().toLocaleTimeString("ko-KR"));
+    card.info.textContent = (app ? app + " · " : "") + (d.shotErr ? "스크린샷 불가: " + d.shotErr : new Date().toLocaleTimeString("ko-KR"));
   }
 
-  function afterAction() {
-    setTimeout(refreshScreen, 700);
+  function refreshAllScreens(onlyEmpty = false) {
+    const list = devicesList();
+    for (const dev of list) {
+      if (!dev.online) continue;
+      const card = liveCards.get(dev.id);
+      if (onlyEmpty && card && card.img.getAttribute("src")) continue;
+      refreshScreen(dev.id);
+    }
   }
 
-  $("screen").addEventListener("click", async (ev) => {
-    if (!screenSize) return;
-    const img = ev.currentTarget;
-    const rect = img.getBoundingClientRect();
-    const border = 6;
-    const x = ((ev.clientX - rect.left - border) / (rect.width - border * 2)) * screenSize.w;
-    const y = ((ev.clientY - rect.top - border) / (rect.height - border * 2)) * screenSize.h;
-    const mark = el("span", { class: "tapmark" });
-    mark.style.left = ev.clientX - rect.left + "px";
-    mark.style.top = ev.clientY - rect.top + "px";
-    $("screenWrap").append(mark);
-    setTimeout(() => mark.remove(), 900);
-    await control("tap", { x: Math.round(x), y: Math.round(y) });
-    afterAction();
-  });
+  function afterAction(deviceId) {
+    setTimeout(() => refreshScreen(deviceId), 700);
+  }
 
-  $("btnRefresh").addEventListener("click", refreshScreen);
-  document.querySelectorAll("[data-key]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      await control("key", { key: b.dataset.key });
-      afterAction();
-    }),
-  );
-  document.querySelectorAll("[data-scroll]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      await control("scroll", { direction: b.dataset.scroll });
-      afterAction();
-    }),
-  );
-  $("btnType").addEventListener("click", async () => {
-    const t = $("typeText");
-    if (!t.value) return toast("입력할 글자를 써 주세요");
-    const r = await control("type", { text: t.value });
-    if (r && r.ok) t.value = "";
-    afterAction();
-  });
+  $("btnRefreshAll").addEventListener("click", () => refreshAllScreens(false));
   $("liveAuto").addEventListener("change", (e) => {
     clearInterval(liveTimer);
     if (e.target.checked) {
-      refreshScreen();
+      refreshAllScreens(false);
       liveTimer = setInterval(() => {
-        if (!document.hidden) refreshScreen();
+        if (!document.hidden && location.hash === "#screen") refreshAllScreens(false);
       }, 2500);
     }
   });

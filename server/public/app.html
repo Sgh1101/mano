@@ -77,26 +77,9 @@
         <h1 class="large-title" id="screenTitle">화면</h1>
         <label class="switch calm"><input type="checkbox" id="liveAuto">자동 새로고침</label>
       </div>
-      <p class="lead-muted">화면을 누르면 공기계의 그 자리를 탭해요. 인증번호·비밀번호처럼 AI가 하면 안 되는 건 여기서 직접 입력해요.</p>
-      <div class="live">
-        <div class="screen-wrap" id="screenWrap">
-          <img id="screen" class="screen" alt="공기계 화면">
-        </div>
-        <p id="screenInfo" class="footnote tc"></p>
-        <button id="btnRefresh" class="primary big"><svg><use href="#i-refresh"/></svg>화면 보기</button>
-        <div class="keys">
-          <button data-key="back">뒤로</button>
-          <button data-key="home">홈</button>
-          <button data-key="recents">최근 앱</button>
-          <button data-scroll="up">스크롤 ↑</button>
-          <button data-scroll="down">스크롤 ↓</button>
-          <button data-key="enter">엔터</button>
-        </div>
-        <div class="typebar">
-          <input type="text" id="typeText" placeholder="입력할 글자 (먼저 입력칸을 탭)" autocomplete="off">
-          <button id="btnType" class="primary">입력</button>
-        </div>
-      </div>
+      <p class="lead-muted">연결된 공기계마다 화면이 따로 떠요. 화면을 누르면 그 폰의 해당 자리를 탭하고, 인증번호·비밀번호도 직접 입력할 수 있어요.</p>
+      <div class="row mb"><button id="btnRefreshAll" class="primary big"><svg><use href="#i-refresh"/></svg>모든 화면 보기</button></div>
+      <div id="liveGrid" class="live-grid"></div>
     </section>
 
     <!-- ============================================================ 연결 -->
