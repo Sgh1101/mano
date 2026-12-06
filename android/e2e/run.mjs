@@ -391,7 +391,7 @@ async function scenario() {
 // PIN lock screen: the published app refuses it; the owner build (MANO_OWNER_UNLOCK=1) types the saved PIN.
 async function lockScreenCheck() {
   const OWNER = process.env.E2E_OWNER_UNLOCK === "1";
-  const control = async (action, args = {}) => (await owner("control", { action, args })).body;
+  const control = (action, args = {}) => owner("control", { action, args });
   const elsOf = (r) => r?.data?.screen?.els || r?.data?.els || [];
   if (OWNER) {
     await adb("shell", `am start -W -n ${APP}/${CLS}.ui.MainActivity`);
