@@ -54,6 +54,8 @@ class MainActivity : Activity() {
     private lateinit var pauseSwitch: Switch
     private var syncingSwitch = false
     private lateinit var pairingBox: LinearLayout
+    private lateinit var aiBox: LinearLayout
+    private var agentInfo: io.github.sgh1101.sonbal.net.AgentInfoClient.Info? = null
     private lateinit var checklist: LinearLayout
     private lateinit var logText: TextView
     private var pairing = false
@@ -102,6 +104,7 @@ class MainActivity : Activity() {
         renderStatus()
         renderPairing()
         renderChecklist()
+        renderAi()
         // Accessibility switched on in system settings without reading the disclosure first: ask now.
         if (!settings.accessibilityConsent && isServiceEnabled() && disclosureDialog == null && pairDialog == null) {
             showAccessibilityDisclosure(openSettingsAfter = false)
@@ -135,6 +138,54 @@ class MainActivity : Activity() {
             }
             .setOnDismissListener { disclosureDialog = null }
             .show()
+    }
+
+    private fun renderAi() {
+        val box = aiBox
+        box.removeAllViews()
+        if (!settings.isPaired) {
+            box.visibility = View.GONE
+            return
+        }
+        box.visibility = View.VISIBLE
+        box.addView(title("AI 연결", "쓰는 AI 하나만 하면 돼요"))
+        val info = agentInfo
+        if (info == null) {
+            box.addView(muted("연결 정보를 불러오는 중…"))
+            val server = settings.serverUrl
+            val token = settings.token ?: return
+            ui.launch {
+                val got = io.github.sgh1101.sonbal.net.AgentInfoClient.fetch(server, token)
+                if (got != null) {
+                    agentInfo = got
+                    renderAi()
+                } else {
+                    box.removeAllViews()
+                    box.addView(title("AI 연결"))
+                    box.addView(muted("연결 정보를 불러오지 못했어요. 인터넷을 확인하고 앱을 다시 열어 주세요."))
+                }
+            }
+            return
+        }
+        fun copy(label: String, text: String, done: String) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+            toast(done)
+        }
+        box.addView(text("그록 · Claude · ChatGPT", 15f).apply { typeface = MEDIUM })
+        box.addView(muted("주소를 AI 설정의 커넥터에 추가하고(인증 없음), 첫 프롬프트를 채팅에 붙여 넣어요."))
+        val r1 = row()
+        r1.addView(button("주소 복사", primary = true) { copy("마노 주소", info.mcpUrl, "주소를 복사했어요. AI 커넥터에 붙여 넣으세요") })
+        r1.addView(button("첫 프롬프트 복사") { copy("마노 첫 프롬프트", info.rolePrompt, "첫 프롬프트를 복사했어요") })
+        box.addView(r1)
+        box.addView(divider())
+        box.addView(text("피클", 15f).apply { typeface = MEDIUM })
+        box.addView(muted("안내문을 피클 채팅에 붙여 넣고, 토큰을 물어보면 토큰을 붙여 넣어요."))
+        val r2 = row()
+        r2.addView(button("안내문 복사", primary = true) { copy("마노 안내문", info.pickleBrief, "안내문을 복사했어요. 피클 채팅에 붙여 넣으세요") })
+        r2.addView(button("토큰 복사") { copy("마노 토큰", info.token, "토큰을 복사했어요. 피클이 물어볼 때 붙여 넣으세요") })
+        box.addView(r2)
+        box.addView(muted("주소와 토큰은 이 공기계의 열쇠예요. 새어 나갔다면 관리 페이지 → 연결 → 주소·토큰 새로 만들기.").apply { setPadding(0, dp(10), 0, 0) })
     }
 
     /** The paired server, or the default one this build was made for. */
@@ -228,6 +279,10 @@ class MainActivity : Activity() {
         })
 
         // Pairing
+        // AI connection (shown once paired): copy the address, token and guides right here.
+        aiBox = card()
+        content.addView(aiBox)
+
         pairingBox = card()
         content.addView(pairingBox)
 
@@ -507,6 +562,8 @@ class MainActivity : Activity() {
                     settings.savePairing(link.server, r.token, r.deviceId)
                     ActivityLog.add(this@MainActivity, "주인", "${PairLink.hostOf(link.server)} 에 연결")
                     AgentService.instance?.onPairingChanged()
+                    agentInfo = null
+                    renderAi()
                     toast("연결됐어요! 접근성 권한까지 켜면 끝이에요.")
                     if (!settings.accessibilityConsent) showAccessibilityDisclosure(openSettingsAfter = true)
                 }
@@ -529,6 +586,8 @@ class MainActivity : Activity() {
                 settings.clearPairing()
                 ActivityLog.add(this, "주인", "앱에서 연결 해제")
                 AgentService.instance?.onPairingChanged()
+                agentInfo = null
+                renderAi()
                 renderPairing()
                 renderStatus()
             }

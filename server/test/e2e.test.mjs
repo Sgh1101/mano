@@ -379,6 +379,12 @@ test("pairing: one-time code, device token, websocket", async () => {
   const j = await r.json();
   assert.ok(j.token.length >= 43);
   deviceToken = j.token;
+  // the phone app can show how to connect an AI
+  const ai = await (await fetch(`${BASE}/api/device/agent`, { headers: { Authorization: "Bearer " + deviceToken } })).json();
+  assert.equal(ai.token, agentToken);
+  assert.match(ai.mcpUrl, /\/mcp\//);
+  assert.match(ai.pickleBrief, /<MANO_TOKEN>/);
+  assert.ok(!ai.pickleBrief.includes(agentToken));
   r = await fetch(`${BASE}/api/device/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, device: {} }) });
   assert.equal(r.status, 400, "pairing codes are single use");
 
@@ -759,4 +765,14 @@ test("privacy policy, terms and account deletion", async () => {
   r = await json("/owner/api/delete-account", { password: "fresh-pass-22" }, { Cookie: c2, "X-Sonbal": "1" });
   assert.equal(r.status, 200);
   assert.equal((await fetch(`${BASE}/owner/api/state`, { headers: { Cookie: c2 } })).status, 401);
+});
+
+test("the paired phone can show the AI connection details", async () => {
+  let r = await fetch(`${BASE}/api/device/agent`);
+  assert.equal(r.status, 401);
+  r = await fetch(`${BASE}/api/device/agent`, { headers: { Authorization: "Bearer " + agentToken } });
+  assert.equal(r.status, 401, "the AI token is not a device token");
+  const st = await owner("state");
+  assert.match(st.body.agent.pickleBrief, /api\/v1\/guide/);
+  assert.match(st.body.agent.rolePrompt, /phone_status/);
 });

@@ -542,50 +542,11 @@
 
   // Guide for agents that cannot add an MCP connector (e.g. Pickle): pasted into their chat.
   // It never contains the token; the agent asks for it and the owner pastes it separately.
-  function pickleBrief() {
-    const api = location.origin + "/api/v1";
-    return [
-      "피클, 아래 정보로 우리 집 공기계(마노)에 연결해 주세요. 마노는 집에 있는 안드로이드 공기계를 HTTPS API로 조작하게 해 줘요.",
-      "",
-      "- API 주소: " + api,
-      "- 인증: 모든 요청에 'Authorization: Bearer <MANO_TOKEN>' 헤더를 붙여요. 토큰은 이 안내문에 없어요. 처음 필요할 때 나에게 물어봐 주세요.",
-      "- 토큰은 " + api + "/ 요청에만 쓰고, 대화에 다시 말하거나 기록하지 마세요.",
-      "- POST 요청은 'Content-Type: application/json' 과 JSON 본문(없으면 {})을 보내요. 응답은 {\"ok\", \"text\", \"data\"} JSON이고, text를 읽고 판단해요.",
-      "",
-      "1. 먼저 GET " + api + "/guide 를 읽어 주세요 (토큰 없이 열려요). 도구 목록과 안전 규칙이 있어요.",
-      "2. 토큰을 받으면 GET " + api + "/health 로 연결을 확인해요.",
-      "3. POST " + api + "/tools/phone_status 를 {} 로 호출해서 공기계 배터리와 지금 화면의 앱을 알려 주세요.",
-      "실패하면 호출한 주소, HTTP 상태, 오류 내용을 알려 주세요.",
-      "",
-      "핵심 규칙: 행동 전에 phone_screen 으로 화면을 보고 요소 번호로 phone_tap / phone_type 을 해요.",
-      "결과에 APPROVAL REQUIRED 가 나오면 나에게 '폰으로 승인해 주세요'라고 말하고 wait_for_owner 로 기다려요. BLOCKED 는 다시 시도하지 마세요. 비밀번호·인증번호는 직접 넣지 말고 나에게 물어봐요.",
-      "",
-      "이 연결 방법을 기억해 두고, 앞으로 내가 '공기계로 ~해 줘'라고 하면 이 API로 해 주세요.",
-    ].join("\n");
-  }
+
   // Standing instructions for agents that already have the phone_* tools (MCP connector): Grok Bot, Claude projects…
-  function rolePrompt() {
-    return [
-      "너는 우리 집 공기계(안드로이드 폰)를 '마노' 도구(phone_status, phone_screen, phone_tap, phone_type, phone_scroll, phone_key, phone_open, phone_wait, ask_owner, wait_for_owner …)로 대신 조작해 주는 비서야.",
-      "",
-      "일하는 방법:",
-      "1. 시작할 때 phone_status 로 공기계가 연결돼 있는지 확인해. 오프라인이면 나에게 공기계 와이파이·충전을 확인해 달라고 말해.",
-      "2. 행동하기 전에 항상 phone_screen 으로 화면을 보고, 목록의 요소 번호(element)로 phone_tap / phone_type 을 해. 좌표는 번호가 없을 때만 써.",
-      "3. 앱은 phone_open {\"app\": \"쿠팡\"} 처럼 열고, 로딩 중이면 phone_wait 로 기다려.",
-      "4. 한 단계씩 하고, 결과 화면을 읽고 다음 행동을 정해. 막히면 뒤로 가기(phone_key back)나 다른 길을 찾아.",
-      "",
-      "꼭 지킬 규칙:",
-      "- 결과에 APPROVAL REQUIRED 가 나오면 나에게 '폰으로 승인해 주세요'라고 말하고 wait_for_owner 로 기다려. 승인되면 공기계가 직접 눌러.",
-      "- BLOCKED 는 다시 시도하거나 우회하지 마. 비밀번호·PIN·인증번호는 절대 직접 넣지 말고 ask_owner 로 나에게 물어봐.",
-      "- PAUSED 면 내가 AI를 멈춘 거야. 다시 허용할 때까지 기다려.",
-      "- 내가 시키지 않은 구매·결제·메시지 전송·삭제는 하지 마. 애매하면 먼저 물어봐.",
-      "- 끝나면 무엇을 했고 지금 화면이 어떤 상태인지 짧게 알려 줘.",
-      "",
-      "이해했으면 phone_status 를 호출해서 공기계 배터리와 지금 화면의 앱을 알려 줘.",
-    ].join("\n");
-  }
+
   $("btnGrokUrl").addEventListener("click", () => copyText(state.agent.mcpUrl, "주소를 복사했어요. Grok 커넥터에 붙여 넣으세요"));
-  $("btnGrokPrompt").addEventListener("click", () => copyText(rolePrompt(), "첫 프롬프트를 복사했어요. 그록봇에 붙여 넣으세요"));
+  $("btnGrokPrompt").addEventListener("click", () => copyText(state.agent.rolePrompt, "첫 프롬프트를 복사했어요. 그록봇에 붙여 넣으세요"));
   $("btnPassword").addEventListener("click", async () => {
     const current = $("pwCurrent").value;
     const next = $("pwNext").value;
@@ -615,7 +576,7 @@
     else toast(res.status === 403 ? "비밀번호가 맞지 않아요" : "삭제하지 못했어요");
   });
 
-  $("btnPickleBrief").addEventListener("click", () => copyText(pickleBrief(), "안내문을 복사했어요. 피클 채팅창에 붙여 넣으세요"));
+  $("btnPickleBrief").addEventListener("click", () => copyText(state.agent.pickleBrief, "안내문을 복사했어요. 피클 채팅창에 붙여 넣으세요"));
   $("btnPickleToken").addEventListener("click", () => copyText(state.agent.token, "토큰을 복사했어요. 피클이 물어볼 때 붙여 넣으세요"));
 
   document.querySelectorAll("[data-copy]").forEach((b) =>

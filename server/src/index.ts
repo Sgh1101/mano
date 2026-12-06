@@ -179,6 +179,10 @@ export default {
       if (!acct) return u.json({ error: "invalid_or_expired_code" }, { status: 400 });
       return toHub(env, acct, req, { body: text, headers: { "Content-Type": "application/json" } });
     }
+    if (p === "/api/device/agent") {
+      const acct = u.acctOf(u.bearerToken(req));
+      return acct ? toHub(env, acct, req) : u.json({ error: "unauthorized" }, { status: 401 });
+    }
     if (p.startsWith("/api/")) return u.json({ error: "not_found" }, { status: 404 });
 
     if (p.startsWith("/p/")) return asset(env, req, "/pair");

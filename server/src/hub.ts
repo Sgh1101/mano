@@ -25,7 +25,7 @@ import {
   type VapidKeys,
 } from "./webpush";
 import * as u from "./util";
-import { agentGuide } from "./guide";
+import { agentGuide, pickleBrief, rolePrompt } from "./guide";
 
 type Origin = "agent" | "owner";
 type Json = Record<string, unknown>;
@@ -150,6 +150,7 @@ export class Hub extends DurableObject<Env> {
     try {
       if (p === "/device/ws") return await this.deviceSocket(req);
       if (p === "/api/device/pair") return await this.pairDevice(req);
+      if (p === "/api/device/agent") return await this.deviceAgentInfo(req, url);
       if (p === "/api/info") {
         return u.json({ name: "sonbal", version: u.SERVER_VERSION, configured: this.configured(), apkUrl: this.env.APK_URL ?? "" });
       }
@@ -719,6 +720,27 @@ export class Hub extends DurableObject<Env> {
     return u.json({ token, deviceId: dev.id, name: "sonbal", version: u.SERVER_VERSION });
   }
 
+  /**
+   * The paired phone shows the owner how to connect an AI (address, token, guides) right in the app.
+   * Authenticated with the phone's own device token; the phone already belongs to the owner.
+   */
+  private async deviceAgentInfo(req: Request, url: URL): Promise<Response> {
+    if (req.method !== "GET") return new Response("Method not allowed", { status: 405 });
+    const token = u.bearerToken(req);
+    const dev = this.kvGet<DeviceRecord>("device");
+    if (!dev || !token || !(await u.safeEqual(await u.hashToken(token), dev.tokenHash))) {
+      return u.json({ error: "unauthorized" }, { status: 401 });
+    }
+    const t = this.ensureAgentToken();
+    return u.json({
+      mcpUrl: `${url.origin}/mcp/${t}`,
+      token: t,
+      pickleBrief: pickleBrief(url.origin),
+      rolePrompt: rolePrompt(),
+      console: `${url.origin}/app`,
+    });
+  }
+
   private async newCode(kind: "pair" | "login", ttl: number): Promise<{ code: string; expires: number }> {
     const code = this.secret(24);
     const expires = Date.now() + ttl;
@@ -1257,6 +1279,8 @@ export class Hub extends DurableObject<Env> {
         token,
         restBase: `${url.origin}/api/v1/tools`,
         openapi: `${url.origin}/openapi.json`,
+        pickleBrief: pickleBrief(url.origin),
+        rolePrompt: rolePrompt(),
       },
       push: { subscriptions: subs.map((s) => ({ endpoint: s.endpoint, ua: s.ua, created: s.created })) },
       ntfy: { topic: this.kvGet<string>("ntfyTopic") ?? null, server: this.env.NTFY_SERVER || "https://ntfy.sh" },
