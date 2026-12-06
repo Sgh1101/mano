@@ -23,6 +23,11 @@ android {
         // Where "가입 페이지 열기" and the policy links go before the phone is paired.
         val defaultServer = System.getenv("MANO_DEFAULT_SERVER") ?: "https://mano.slgdj1228.workers.dev"
         buildConfigField("String", "DEFAULT_SERVER", "\"$defaultServer\"")
+        // Personal build only (MANO_OWNER_UNLOCK=1): the phone may type the owner's saved PIN on the lock screen.
+        // The published app is always built without it.
+        val ownerUnlock = System.getenv("MANO_OWNER_UNLOCK") == "1"
+        buildConfigField("boolean", "OWNER_UNLOCK", ownerUnlock.toString())
+        if (ownerUnlock) versionNameSuffix = "-owner"
     }
 
     signingConfigs {

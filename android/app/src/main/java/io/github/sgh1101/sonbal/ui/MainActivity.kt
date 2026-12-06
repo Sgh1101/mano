@@ -55,6 +55,7 @@ class MainActivity : Activity() {
     private var syncingSwitch = false
     private lateinit var pairingBox: LinearLayout
     private lateinit var aiBox: LinearLayout
+    private var ownerUnlockBox: LinearLayout? = null
     private var agentInfo: io.github.sgh1101.sonbal.net.AgentInfoClient.Info? = null
     private lateinit var checklist: LinearLayout
     private lateinit var logText: TextView
@@ -105,6 +106,7 @@ class MainActivity : Activity() {
         renderPairing()
         renderChecklist()
         renderAi()
+        renderOwnerUnlock()
         // Accessibility switched on in system settings without reading the disclosure first: ask now.
         if (!settings.accessibilityConsent && isServiceEnabled() && disclosureDialog == null && pairDialog == null) {
             showAccessibilityDisclosure(openSettingsAfter = false)
@@ -186,6 +188,50 @@ class MainActivity : Activity() {
         r2.addView(button("토큰 복사") { copy("마노 토큰", info.token, "토큰을 복사했어요. 피클이 물어볼 때 붙여 넣으세요") })
         box.addView(r2)
         box.addView(muted("주소와 토큰은 이 공기계의 열쇠예요. 새어 나갔다면 관리 페이지 → 연결 → 주소·토큰 새로 만들기.").apply { setPadding(0, dp(10), 0, 0) })
+    }
+
+    private fun renderOwnerUnlock() {
+        val box = ownerUnlockBox ?: return
+        box.removeAllViews()
+        box.addView(title("잠금 화면 자동 해제", "내 버전 전용"))
+        box.addView(muted("AI 명령이 오면 이 폰이 저장된 PIN으로 직접 잠금을 풀어요. PIN은 이 폰 안에만 암호화돼 저장되고 서버·AI는 절대 못 봐요. AI 명령이 5분 없으면 다시 잠가요. 2번 연속 실패하면 스스로 꺼져요."))
+        box.addView(text("⚠ 주소·토큰이 새어 나가면 남이 잠금까지 풀 수 있어요. 숫자 PIN 잠금만 지원해요.", 13f, Palette.amber).apply { setPadding(0, dp(8), 0, 0) })
+        if (settings.hasUnlockPin) {
+            box.addView(switchRow("AI 명령 때 잠금 해제 허용", if (settings.unlockFailures > 0) "최근 실패 ${settings.unlockFailures}회" else "PIN 저장됨", settings.allowAiUnlock) { on ->
+                settings.allowAiUnlock = on
+                ActivityLog.add(this, "주인", if (on) "잠금 화면 자동 해제 켬" else "잠금 화면 자동 해제 끔")
+            })
+            box.addView(button("PIN 지우기") {
+                settings.clearUnlockPin()
+                ActivityLog.add(this, "주인", "저장된 PIN을 지웠어요")
+                toast("PIN을 지웠어요")
+                renderOwnerUnlock()
+            })
+        } else {
+            val field = android.widget.EditText(this).apply {
+                hint = "이 폰의 잠금 PIN (숫자 4~16자리)"
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                textSize = 15f
+                setTextColor(Palette.ink)
+                setHintTextColor(Palette.gray)
+                background = rounded(android.graphics.Color.parseColor("#1F767680"), 12)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+            }
+            box.addView(field)
+            box.addView(button("PIN 저장", primary = true) {
+                val pin = field.text.toString()
+                if (!Regex("^[0-9]{4,16}$").matches(pin)) {
+                    toast("숫자 4~16자리로 넣어 주세요")
+                    return@button
+                }
+                settings.saveUnlockPin(pin)
+                field.setText("")
+                ActivityLog.add(this, "주인", "잠금 해제용 PIN을 저장했어요 (이 폰에만)")
+                toast("저장했어요. 아래 스위치를 켜면 동작해요")
+                renderOwnerUnlock()
+            })
+        }
     }
 
     /** The paired server, or the default one this build was made for. */
@@ -319,6 +365,12 @@ class MainActivity : Activity() {
                 toast("저장했어요 (${settings.customKeywords.size}개)")
             })
         })
+
+        // Owner build only: let the phone type its own PIN on the lock screen.
+        if (BuildConfig.OWNER_UNLOCK) {
+            ownerUnlockBox = card()
+            content.addView(ownerUnlockBox)
+        }
 
         // About: policies and account deletion (Google Play asks for both inside the app)
         content.addView(card().apply {

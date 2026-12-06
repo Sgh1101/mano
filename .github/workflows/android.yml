@@ -8,6 +8,11 @@ on:
   pull_request:
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+    inputs:
+      owner_unlock:
+        description: "Personal build: the phone may type the owner's saved PIN on the lock screen (never published)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write # attach the APK to releases
@@ -50,6 +55,7 @@ jobs:
 
       - name: Unit tests, lint, release APK
         env:
+          MANO_OWNER_UNLOCK: ${{ inputs.owner_unlock && '1' || '' }}
           SONBAL_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SONBAL_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SONBAL_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
@@ -65,7 +71,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mano-app
+          name: ${{ inputs.owner_unlock && 'mano-owner-unlock' || 'mano-app' }}
           path: |
             ${{ runner.temp }}/mano.apk
             ${{ runner.temp }}/mano.aab
@@ -111,6 +117,8 @@ jobs:
       # The release build (minified by R8) is what people install, so that is what the test drives.
       - run: ./gradlew --no-daemon :app:assembleRelease :fixture:assembleDebug
         working-directory: android
+        env:
+          MANO_OWNER_UNLOCK: ${{ inputs.owner_unlock && '1' || '' }}
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -120,6 +128,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           SONBAL_APK: ${{ github.workspace }}/android/app/build/outputs/apk/release/app-release.apk
+          E2E_OWNER_UNLOCK: ${{ inputs.owner_unlock && '1' || '' }}
         with:
           api-level: 34
           # Plain AOSP: Sonbal needs nothing from Google, and Play services' after-boot work

@@ -380,10 +380,59 @@ async function scenario() {
     log(`app screenshots skipped: ${e.message}`);
   }
 
+  await lockScreenCheck();
+
   state = await owner("state");
   log(`activity log:\n${state.logs.slice(0, 15).map((l) => `  ${l.origin} ${l.summary}`).join("\n")}`);
   // Debug builds log connection changes and how long each screen read took.
   log(`app log:\n${await sh("logcat -d -v time Sonbal:V '*:S' | tail -n 60")}`);
+}
+
+// PIN lock screen: the published app refuses it; the owner build (MANO_OWNER_UNLOCK=1) types the saved PIN.
+async function lockScreenCheck() {
+  const OWNER = process.env.E2E_OWNER_UNLOCK === "1";
+  const control = async (action, args = {}) => (await owner("control", { action, args })).body;
+  const elsOf = (r) => r?.data?.screen?.els || r?.data?.els || [];
+  if (OWNER) {
+    await adb("shell", `am start -W -n ${APP}/${CLS}.ui.MainActivity`);
+    await sleep(800);
+    let field;
+    for (let i = 0; i < 10 && !field; i++) {
+      field = elsOf(await control("screen", { screenshot: false })).find((e) => /잠금 PIN/.test(`${e.h || ""} ${e.t || ""}`));
+      if (!field) await control("scroll", { direction: "down" });
+    }
+    assert.ok(field, "the owner build shows the unlock card");
+    await control("type", { element: field.i, text: "1234" });
+    const save = elsOf(await control("screen", { screenshot: false })).find((e) => e.t === "PIN 저장");
+    assert.ok(save, "save button");
+    await control("tap", { element: save.i });
+    await sleep(600);
+    const els = elsOf(await control("screen", { screenshot: false }));
+    const label = els.find((e) => /잠금 해제 허용/.test(e.t || ""));
+    const sw = label && els.filter((e) => e.k === "sw").sort((a, b) => Math.abs(a.y - label.y) - Math.abs(b.y - label.y))[0];
+    assert.ok(sw, "unlock switch");
+    await control("tap", { element: sw.i });
+    await sleep(400);
+    await adb("shell", "input", "keyevent", "KEYCODE_HOME");
+  }
+  await adb("shell", "locksettings", "set-pin", "1234");
+  await adb("shell", "input", "keyevent", "KEYCODE_SLEEP");
+  await sleep(1500);
+  const r = await tool("phone_screen", { screenshot: false });
+  try {
+    if (OWNER) {
+      assert.doesNotMatch(r.text, /LOCKED/, "the owner build unlocks with the saved PIN");
+      log("owner build: unlocked the PIN lock screen by itself");
+    } else {
+      assert.match(r.text, /LOCKED/, "the published build never unlocks a PIN lock");
+      log("published build: refused the PIN lock screen");
+    }
+  } finally {
+    await adb("shell", "locksettings", "clear", "--old", "1234").catch(() => {});
+    await adb("shell", "input", "keyevent", "KEYCODE_WAKEUP").catch(() => {});
+    await adb("shell", "wm", "dismiss-keyguard").catch(() => {});
+    await sleep(800);
+  }
 }
 
 async function crashes() {

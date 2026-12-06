@@ -45,6 +45,34 @@ class Settings private constructor(context: Context) {
         prefs.edit().remove(K_TOKEN).remove(K_DEVICE).apply()
     }
 
+    // ------------------------------------------------------------------ owner build: lock-screen unlock
+    // Only used when BuildConfig.OWNER_UNLOCK is true (a personal build, never the published one).
+    // The PIN is entered by the owner in the app, sealed with the Android Keystore and never leaves the phone.
+
+    val hasUnlockPin: Boolean get() = prefs.contains(K_UNLOCK_PIN)
+
+    fun saveUnlockPin(pin: String) {
+        prefs.edit().putString(K_UNLOCK_PIN, SecretBox.seal(pin)).putInt(K_UNLOCK_FAILS, 0).apply()
+    }
+
+    fun clearUnlockPin() {
+        prefs.edit().remove(K_UNLOCK_PIN).putBoolean(K_UNLOCK_ALLOWED, false).putInt(K_UNLOCK_FAILS, 0).apply()
+    }
+
+    /** Allowed by the owner, PIN saved, and fewer than two failures in a row; otherwise null. */
+    fun unlockPinIfAllowed(): String? {
+        if (!allowAiUnlock || unlockFailures >= MAX_UNLOCK_FAILS) return null
+        return prefs.getString(K_UNLOCK_PIN, null)?.let { SecretBox.open(it) }
+    }
+
+    var allowAiUnlock: Boolean
+        get() = prefs.getBoolean(K_UNLOCK_ALLOWED, false)
+        set(v) = prefs.edit().putBoolean(K_UNLOCK_ALLOWED, v).apply { if (v) putInt(K_UNLOCK_FAILS, 0) }.apply()
+
+    var unlockFailures: Int
+        get() = prefs.getInt(K_UNLOCK_FAILS, 0)
+        set(v) = prefs.edit().putInt(K_UNLOCK_FAILS, v).apply()
+
     /** Paused from the phone itself (notification or app). The relay has its own pause switch. */
     var paused: Boolean
         get() = prefs.getBoolean(K_PAUSED, false)
@@ -91,6 +119,11 @@ class Settings private constructor(context: Context) {
     companion object {
         const val K_SERVER = "server"
         const val K_CONSENT = "a11y_consent_at"
+        const val K_UNLOCK_PIN = "owner.unlockPin"
+        const val K_UNLOCK_ALLOWED = "owner.unlockAllowed"
+        const val K_UNLOCK_FAILS = "owner.unlockFails"
+        /** Android throttles or wipes after many wrong PINs; stop well before that. */
+        const val MAX_UNLOCK_FAILS = 2
         const val K_TOKEN = "token"
         const val K_DEVICE = "device"
         const val K_PAUSED = "paused"
