@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#f7f8fb">
   <meta name="color-scheme" content="light">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="마노">
   <title>마노 관리</title>
   <link rel="icon" href="/icons/icon.svg">
@@ -21,7 +22,6 @@
     <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></symbol>
     <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></symbol>
-    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
     <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
     <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
@@ -29,6 +29,13 @@
     <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14M15 5v14"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
   </svg>
 
   <header class="top">
@@ -42,33 +49,59 @@
     <div id="phoneBar" class="phone-bar hidden" aria-label="공기계 선택"></div>
 
     <!-- ============================================================ 홈 -->
-    <section class="tab" data-tab="home">
-      <div class="hero" id="hero">
-        <div class="hero-line"><span class="status-dot"></span><span class="hero-kicker" id="heroKicker">공기계</span></div>
-        <h1 class="hero-title" id="heroTitle">불러오는 중…</h1>
-        <p class="hero-sub" id="heroSub">공기계 상태를 확인하고 있어요</p>
-        <div class="stats" id="statusGrid"></div>
-      </div>
-
-      <div class="group">
-        <div class="cell">
-          <div class="cell-text"><b id="pauseLabel">AI 일시정지</b><span id="pauseSub">켜면 AI의 모든 명령을 거절해요</span></div>
-          <label class="switch" aria-label="AI 일시정지"><input type="checkbox" id="pauseToggle"></label>
+    <section class="tab home" data-tab="home">
+      <!-- Everyday status -->
+      <div id="dash" class="slot-dash hidden">
+        <div class="hero" id="hero">
+          <div class="hero-line"><span class="status-dot"></span><span class="hero-kicker" id="heroKicker">공기계</span></div>
+          <h1 class="hero-title" id="heroTitle">불러오는 중…</h1>
+          <p class="hero-sub" id="heroSub"></p>
+          <div class="stats" id="statusGrid"></div>
         </div>
       </div>
-      <p id="pauseNote" class="footnote hidden"></p>
 
-      <h2 class="section-title" id="requestsCard">승인 요청</h2>
-      <div id="requests"></div>
-
-      <!-- First-run setup, one step at a time -->
-      <div id="onboarding" class="hidden">
-        <h2 class="section-title">시작하기 <span id="setupCount" class="muted"></span></h2>
-        <div class="group" id="setupSteps"></div>
+      <!-- Approvals and questions (above everything while something waits) -->
+      <div id="requestsWrap" class="slot-requests">
+        <h2 class="section-title" id="requestsCard">승인 요청</h2>
+        <div id="requests"></div>
       </div>
 
-      <h2 class="section-title">최근 활동</h2>
-      <div class="group"><div id="log" class="log"></div></div>
+      <!-- AI pause -->
+      <div id="pauseWrap" class="slot-pause hidden">
+        <div class="group">
+          <div class="cell">
+            <span class="tile orange"><svg><use href="#i-pause"/></svg></span>
+            <div class="cell-text"><b id="pauseLabel">AI 일시정지</b><span id="pauseSub">켜면 AI의 모든 명령을 거절해요</span></div>
+            <label class="switch" aria-label="AI 일시정지"><input type="checkbox" id="pauseToggle"></label>
+          </div>
+        </div>
+        <p id="pauseNote" class="footnote hidden"></p>
+      </div>
+
+      <!-- First-run setup, one step at a time -->
+      <div id="setup" class="slot-setup hidden">
+        <div class="setup-head">
+          <p class="eyebrow"><span id="setupCount">0/3</span> 완료</p>
+          <h1 class="hero-title" id="setupTitle">마노를 준비해요</h1>
+          <p class="hero-sub" id="setupSub">세 단계, 3분이면 끝나요. 이 화면을 켜 둔 채로 따라 하세요.</p>
+          <div class="progress" aria-hidden="true"><span id="setupBar"></span></div>
+        </div>
+        <ol class="stepcards" id="setupSteps"></ol>
+      </div>
+
+      <!-- Ready: what to say to the AI -->
+      <div id="tryCard" class="slot-try hidden">
+        <h2 class="section-title">AI에게 이렇게 시켜 보세요</h2>
+        <div class="group try">
+          <div id="tryList"></div>
+          <p class="footnote try-foot">결제·본인인증 직전에는 AI가 멈추고 이 페이지로 승인을 요청해요. <button type="button" class="text-btn small-text" id="btnTryHide">닫기</button></p>
+        </div>
+      </div>
+
+      <div id="logWrap" class="slot-log">
+        <h2 class="section-title">최근 활동</h2>
+        <div class="group"><div id="log" class="log"></div></div>
+      </div>
     </section>
 
     <!-- ============================================================ 화면 -->
@@ -77,8 +110,7 @@
         <h1 class="large-title" id="screenTitle">화면</h1>
         <label class="switch calm"><input type="checkbox" id="liveAuto">자동 새로고침</label>
       </div>
-      <p class="lead-muted">연결된 공기계마다 화면이 따로 떠요. 화면을 누르면 그 폰의 해당 자리를 탭하고, 인증번호·비밀번호도 직접 입력할 수 있어요.</p>
-      <div class="row mb"><button id="btnRefreshAll" class="primary big"><svg><use href="#i-refresh"/></svg>모든 화면 보기</button></div>
+      <p class="lead-muted">화면을 누르면 공기계의 그 자리를 탭하고, 끌면 밀어요. 인증번호처럼 AI가 못 하는 입력은 여기서 직접 하세요.</p>
       <div id="liveGrid" class="live-grid"></div>
     </section>
 
@@ -87,23 +119,8 @@
       <h1 class="large-title">연결</h1>
 
       <h2 class="section-title" id="pairCard">공기계 <span id="deviceCount" class="muted"></span></h2>
-      <div class="group pad">
-        <div id="pairedInfo"></div>
-        <ol class="steps">
-          <li>폰 이름(선택)을 적고 연결 QR을 만들어요 (10분 유효, 한 번만 사용).</li>
-          <li><b>공기계</b> 카메라로 QR을 찍어 앱을 설치하고 <b>마노 앱에서 연결하기</b>를 눌러요.</li>
-          <li>앱 안내에 동의하고 <b>접근성 권한</b>을 켜면 끝이에요. 한 계정에 최대 10대까지 연결돼요.</li>
-        </ol>
-        <div class="row mt">
-          <input type="text" id="pairName" class="grow" placeholder="폰 이름 (선택, 예: 거실폰)" maxlength="40" autocomplete="off">
-          <button class="primary" id="btnPair">공기계 추가 (QR)</button>
-        </div>
-        <div id="pairBox" class="hidden">
-          <div class="qr"><img id="pairQr" alt="연결 QR"></div>
-          <p class="footnote tc" id="pairTimer"></p>
-          <div class="copy"><input id="pairUrl" readonly><button data-copy="pairUrl">복사</button></div>
-        </div>
-      </div>
+      <div class="group" id="deviceList"></div>
+      <div class="group pad" id="addPhone"></div>
 
       <h2 class="section-title" id="aiCard">AI <span id="aiScopeLabel" class="muted"></span></h2>
       <div id="aiScopeBar" class="scope-bar hidden">
@@ -111,44 +128,7 @@
         <button type="button" id="btnScopeAccount">전체 폰 통합</button>
       </div>
       <p id="aiScopeHint" class="footnote"></p>
-      <div class="group">
-        <details class="disclosure" id="grokCard">
-          <summary><span class="tile"><svg><use href="#i-spark"/></svg></span><span class="cell-text"><b>그록 · 그록봇</b><span>커넥터 주소 + 첫 프롬프트</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
-          <div class="disclosure-body">
-            <ol class="steps">
-              <li><b>주소 복사</b> → grok.com/connectors (그록봇은 봇 설정의 <b>Connectors</b>) → <b>New Connector</b> → <b>Custom</b> → 붙여넣기. 인증은 없음.</li>
-              <li><b>첫 프롬프트 복사</b> → 그록봇 역할(지시사항)이나 첫 채팅에 붙여넣기.</li>
-              <li>"공기계 상태 알려 줘" → 배터리가 나오면 연결 완료.</li>
-            </ol>
-            <div class="row"><button class="primary" id="btnGrokUrl">주소 복사</button><button id="btnGrokPrompt">첫 프롬프트 복사</button></div>
-            <p class="footnote">커넥터 메뉴가 없으면 아래 피클과 같은 방법(안내문 + 토큰)으로도 돼요.</p>
-          </div>
-        </details>
-        <details class="disclosure" id="pickleCard">
-          <summary><span class="tile green"><svg><use href="#i-chat"/></svg></span><span class="cell-text"><b>피클</b><span>채팅에 안내문 붙여넣기</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
-          <div class="disclosure-body">
-            <ol class="steps">
-              <li><b>안내문 복사</b> → 피클 채팅창에 그대로 붙여넣기.</li>
-              <li>피클이 토큰을 물어보면 <b>토큰 복사</b> → 붙여넣기.</li>
-              <li>피클이 공기계 배터리와 지금 앱을 알려 주면 연결 완료.</li>
-            </ol>
-            <div class="row"><button class="primary" id="btnPickleBrief">안내문 복사</button><button id="btnPickleToken">토큰 복사</button></div>
-            <p class="footnote">토큰은 공기계 열쇠예요. 피클이 물어볼 때만 붙여 넣으세요.</p>
-          </div>
-        </details>
-        <details class="disclosure">
-          <summary><span class="tile blue"><svg><use href="#i-link"/></svg></span><span class="cell-text"><b>Claude · ChatGPT · 기타</b><span>MCP 커넥터 주소</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
-          <div class="disclosure-body">
-            <div class="copy"><input id="mcpUrl" readonly><button data-copy="mcpUrl" class="primary">복사</button></div>
-            <ol class="steps">
-              <li><b>Claude</b>: 설정 → 커넥터 → 커스텀 커넥터 추가 → 주소 붙여넣기.</li>
-              <li><b>ChatGPT</b>: 설정 → 앱 및 커넥터 → 고급 → 개발자 모드 → 커넥터 만들기 → 주소, 인증 없음.</li>
-              <li><b>Claude Code · Cursor</b>: <code id="cliHint">claude mcp add --transport http mano &lt;주소&gt;</code></li>
-              <li><b>MCP를 못 쓰는 AI</b>: REST <code id="restBase"></code> (헤더 <code>Authorization: Bearer &lt;토큰&gt;</code>), 명세 <a id="openapiLink" target="_blank" rel="noreferrer">openapi.json</a>.</li>
-            </ol>
-          </div>
-        </details>
-      </div>
+      <div class="group pad" id="aiConnect"></div>
       <p class="footnote">주소와 토큰은 비밀번호처럼 다루세요. 아는 사람은 공기계를 조작할 수 있어요 (결제·본인인증은 여전히 내 승인 필요).</p>
       <div class="group">
         <button class="cell danger-cell" id="btnRotate">주소·토큰 새로 만들기 (기존 연결 끊기)</button>
@@ -160,18 +140,13 @@
       <h1 class="large-title">설정</h1>
 
       <h2 class="section-title" id="notifyCard">승인 알림</h2>
-      <div class="group pad">
-        <p id="iosHint" class="callout info hidden">아이폰은 Safari 공유 버튼 → <b>홈 화면에 추가</b> 후, 홈 화면의 마노 아이콘으로 열어야 알림을 켤 수 있어요 (iOS 16.4+).</p>
-        <p class="cell-note">결제·본인인증 직전이나 AI가 질문할 때 이 기기로 알려 줘요.</p>
-        <div class="row mt"><button class="primary" id="btnPush">이 기기에서 알림 받기</button><button id="btnPushTest">테스트 알림</button></div>
-        <p id="pushInfo" class="footnote"></p>
-      </div>
+      <div class="group pad" id="notifyBox"></div>
       <div class="group">
         <details class="disclosure">
-          <summary><span class="cell-text"><b>ntfy 앱으로도 받기</b><span>선택</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
+          <summary><span class="cell-text"><b>ntfy 앱으로도 받기</b><span>선택 · 웹 알림이 안 될 때</span></span><svg class="chev"><use href="#i-chev"/></svg></summary>
           <div class="disclosure-body">
             <p class="cell-note">ntfy 앱(무료)에서 이 토픽을 구독하면 알림이 와요. 내용은 "확인할 요청이 있어요"만 보내요.</p>
-            <div class="row"><input type="text" id="ntfyTopic" class="grow" placeholder="비워두면 끔"><button id="btnNtfyGen">랜덤</button><button id="btnNtfySave" class="primary">저장</button></div>
+            <div class="row"><input type="text" id="ntfyTopic" class="grow" placeholder="비워두면 끔" autocomplete="off"><button id="btnNtfyGen">랜덤</button><button id="btnNtfySave" class="primary">저장</button></div>
           </div>
         </details>
         <details class="disclosure">
@@ -201,6 +176,7 @@
 
       <h2 class="section-title">정보</h2>
       <div class="group">
+        <a class="cell link-cell" href="/download">마노 앱 받기 (공기계용)<svg class="chev"><use href="#i-chev"/></svg></a>
         <a class="cell link-cell" href="/privacy">개인정보처리방침<svg class="chev"><use href="#i-chev"/></svg></a>
         <a class="cell link-cell" href="/terms">이용약관<svg class="chev"><use href="#i-chev"/></svg></a>
         <a class="cell link-cell" href="https://github.com/Sgh1101/sonbal" target="_blank" rel="noreferrer">오픈소스 (GitHub)<svg class="chev"><use href="#i-chev"/></svg></a>

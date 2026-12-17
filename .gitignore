@@ -26,3 +26,6 @@ tools/.cache/
 
 # Emulator test output
 android/e2e/out/
+
+# The APK the deploy workflow bundles into the server (never committed)
+server/public/mano.apk

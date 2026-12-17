@@ -7,7 +7,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -250,7 +250,22 @@ test("static pages and security headers", async () => {
   const info = await r.json();
   assert.equal(info.signup, true);
   assert.equal(info.signupCode, false);
-  assert.match(info.apkUrl, /\.apk$/);
+  assert.equal(info.apkUrl, `${BASE}/mano.apk`);
+  r = await fetch(`${BASE}/download`);
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /마노 앱 받기/);
+  // The app: the APK bundled by the deploy workflow, a working APK_URL, or the download page saying it is not ready.
+  r = await fetch(`${BASE}/mano.apk`, { redirect: "manual" });
+  assert.ok([200, 302, 404].includes(r.status), `mano.apk answered ${r.status}`);
+  if (r.status === 200) assert.equal(r.headers.get("content-type"), "application/vnd.android.package-archive");
+  if (r.status === 404) assert.match(await r.text(), /설치 파일이 아직 준비되지 않았어요/);
+});
+
+test("the pairing page opens the installed app (same package as the Android build)", async () => {
+  const gradle = readFileSync(join(ROOT, "..", "android", "app", "build.gradle.kts"), "utf8");
+  const appId = /applicationId\s*=\s*"([^"]+)"/.exec(gradle)[1];
+  const js = await (await fetch(`${BASE}/assets/pair.js`)).text();
+  assert.match(js, new RegExp(`const PACKAGE = "${appId.replace(/\./g, "\\.")}"`), `pair.js must name ${appId}`);
 });
 
 test("sign-up, login, CSRF and session", async () => {
@@ -294,6 +309,7 @@ test("sign-up, login, CSRF and session", async () => {
   assert.equal(s.status, 200);
   assert.equal(s.body.device, null);
   assert.equal(s.body.account.username, "tester");
+  assert.equal(s.body.ai.firstSeen, null, "no AI has used the token yet");
   assert.match(s.body.agent.mcpUrl, /\/mcp\/[A-Za-z0-9_-]{59}$/);
   agentToken = s.body.agent.token;
   // every secret starts with the account id
@@ -426,6 +442,10 @@ test("MCP legacy handshake + tools", async () => {
   assert.ok(r.body.result.capabilities.tools);
   assert.match(r.body.result.instructions, /wait_for_owner/);
   assert.match(r.body.result.instructions, /swipe up/i);
+  // The console's setup shows "AI connected" as soon as a connector reaches the account.
+  const seen = (await owner("state")).body.ai;
+  assert.equal(typeof seen.firstSeen, "number");
+  assert.ok(seen.lastSeen >= seen.firstSeen);
 
   const n = await fetch(`${BASE}/mcp/${agentToken}`, {
     method: "POST",

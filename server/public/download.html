@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8fb">
+  <meta name="color-scheme" content="light">
+  <title>마노 앱 받기</title>
+  <link rel="icon" href="/icons/icon.svg">
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="center">
+  <main class="card narrow">
+    <div class="mark"><img src="/icons/icon.svg" alt=""><span>마노</span></div>
+    <h1>마노 앱 받기</h1>
+    <p class="lead">집에 둘 <b>안드로이드 공기계</b>에 설치하세요 (안드로이드 7.0 이상). 주인 폰에는 설치하지 않아도 돼요.</p>
+
+    <p id="apkChecking" class="muted">설치 방법을 확인하는 중…</p>
+    <a id="playBtn" class="btn primary big hidden" href="#" rel="noreferrer">Play 스토어에서 설치</a>
+    <a id="apkBtn" class="btn big hidden mt" href="/mano.apk" rel="noreferrer">앱 내려받기 (APK)</a>
+    <p id="apkMissing" class="callout hidden">설치 파일이 아직 준비되지 않았어요. 운영자(<span id="apkContact">관리자</span>)에게 문의해 주세요.</p>
+
+    <ol class="steps mt" id="apkTips">
+      <li>다운로드가 끝나면 <b>열기</b>를 눌러요.</li>
+      <li>"출처를 알 수 없는 앱" 안내가 나오면 <b>설정 → 이 출처 허용</b>, 뒤로 와서 <b>설치</b>.</li>
+      <li>"Play 프로텍트" 경고가 나오면 <b>세부정보 → 무시하고 설치</b>.</li>
+    </ol>
+
+    <h2 class="sub-head">설치한 다음에는</h2>
+    <p class="muted">주인 폰(또는 PC)에서 관리 페이지를 열고 <b>공기계 연결 QR</b>을 만들어 이 폰 카메라로 찍으면 연결돼요.</p>
+    <a class="btn big mt" href="/app">관리 페이지 열기</a>
+    <p class="foot"><a href="/privacy">개인정보처리방침</a> · <a href="/terms">이용약관</a></p>
+  </main>
+  <script src="/assets/install.js"></script>
+</body>
+</html>

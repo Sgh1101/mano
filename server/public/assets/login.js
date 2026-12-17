@@ -41,6 +41,18 @@
     history.replaceState(null, "", "/login");
     show("login");
   });
+  // Show / hide the password while typing (a phone keyboard makes typos easy).
+  document.querySelectorAll(".pw-toggle").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const input = $(btn.dataset.for);
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.textContent = show ? "숨기기" : "보기";
+      btn.setAttribute("aria-label", show ? "비밀번호 숨기기" : "비밀번호 보기");
+      if (btn.dataset.for === "suPw") $("suPw2").type = input.type;
+      input.focus();
+    }),
+  );
   $("suUser").addEventListener("input", (e) => (e.target.value = e.target.value.toLowerCase()));
   $("user").addEventListener("input", (e) => (e.target.value = e.target.value.toLowerCase()));
   // The browser shows this message itself and blocks sending while the two passwords differ.

@@ -104,6 +104,8 @@ export class Hub extends DurableObject<Env> {
   private waiters = new Map<string, Set<() => void>>();
   /** This account's id (set by the router on every request); every secret handed out starts with it. */
   private acct = "";
+  /** Last time noteAgentSeen() wrote, to keep writes rare. */
+  private agentSeenAt = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -246,7 +248,7 @@ export class Hub extends DurableObject<Env> {
       if (p === "/api/device/pair") return await this.pairDevice(req);
       if (p === "/api/device/agent") return await this.deviceAgentInfo(req, url);
       if (p === "/api/info") {
-        return u.json({ name: "sonbal", version: u.SERVER_VERSION, configured: this.configured(), apkUrl: this.env.APK_URL ?? "" });
+        return u.json({ name: "sonbal", version: u.SERVER_VERSION, configured: this.configured(), apkUrl: `${url.origin}/mano.apk` });
       }
       if (p === "/login") return await this.login(req, false);
       if (p === "/signup") return await this.login(req, true);
@@ -1255,6 +1257,18 @@ export class Hub extends DurableObject<Env> {
     };
   }
 
+  /**
+   * Remembers when an AI last reached this account with a valid token (any MCP or REST call, even before
+   * it uses a phone tool): the console shows "AI connected" from this. Written at most once a minute.
+   */
+  private noteAgentSeen(): void {
+    const now = Date.now();
+    if (now - this.agentSeenAt < 60_000) return;
+    this.agentSeenAt = now;
+    const seen = this.kvGet<{ first: number; last: number }>("aiSeen");
+    this.kvSet("aiSeen", { first: seen?.first ?? now, last: now });
+  }
+
   private runAgentTool(auth: AgentAuth, name: string, args: Json): Promise<ToolOutput> {
     return runTool(name, args, this.agentBackend(auth));
   }
@@ -1275,6 +1289,7 @@ export class Hub extends DurableObject<Env> {
         { status: 401, headers: { "Content-Type": "application/json", "WWW-Authenticate": 'Bearer realm="sonbal"' } },
       );
     }
+    this.noteAgentSeen();
     const host: McpHost = {
       callTool: (name, args) => this.runAgentTool(auth, name, args),
       isAllowedOrigin: (o) => this.isAllowedOrigin(o, self),
@@ -1307,6 +1322,7 @@ export class Hub extends DurableObject<Env> {
     if (!auth) {
       return u.json({ error: "unauthorized" }, { status: 401, headers: { ...cors, "WWW-Authenticate": 'Bearer realm="sonbal"' } });
     }
+    this.noteAgentSeen();
     if (p === "/api/v1/health") {
       const devices = this.loadDevices();
       const visible = auth.scope === "device" ? devices.filter((d) => d.id === auth.deviceId) : devices;
@@ -1691,6 +1707,15 @@ export class Hub extends DurableObject<Env> {
         deviceName: l.device_name,
       }));
     const subs = this.kvGet<StoredSub[]>("pushSubs") ?? [];
+    // Accounts that used an AI before "aiSeen" existed still have agent rows in the log.
+    const seen = this.kvGet<{ first: number; last: number }>("aiSeen");
+    const agentRows = this.sql
+      .exec<{ first: number | null; last: number | null }>("SELECT MIN(ts) AS first, MAX(ts) AS last FROM logs WHERE origin = 'agent'")
+      .one();
+    const ai = {
+      firstSeen: seen?.first ?? agentRows.first ?? null,
+      lastSeen: Math.max(seen?.last ?? 0, agentRows.last ?? 0) || null,
+    };
     const deviceViews = devices.map((dev) => ({
       id: dev.id,
       name: dev.name,
@@ -1729,6 +1754,7 @@ export class Hub extends DurableObject<Env> {
       paused: { owner: this.ownerPaused(), phone: primaryView?.phone?.paused ?? false },
       requests,
       logs,
+      ai,
       agent: {
         mcpUrl: `${url.origin}/mcp/${token}`,
         token,
@@ -1739,7 +1765,8 @@ export class Hub extends DurableObject<Env> {
       },
       push: { subscriptions: subs.map((s) => ({ endpoint: s.endpoint, ua: s.ua, created: s.created })) },
       ntfy: { topic: this.kvGet<string>("ntfyTopic") ?? null, server: this.env.NTFY_SERVER || "https://ntfy.sh" },
-      apkUrl: this.env.APK_URL ?? "",
+      apkUrl: `${url.origin}/mano.apk`,
+      playUrl: this.env.PLAY_URL ?? "",
     };
   }
 }

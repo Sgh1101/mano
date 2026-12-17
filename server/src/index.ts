@@ -101,6 +101,54 @@ function bearerOrQuery(req: Request, url: URL): string | null {
   return u.bearerToken(req) ?? url.searchParams.get("token");
 }
 
+const APK_TYPE = "application/vnd.android.package-archive";
+const APK_PROBE_MS = 10 * 60_000;
+let apkProbe: { url: string; ok: boolean; at: number } | null = null;
+
+/** Whether the configured download link answers (a private repository's release does not). Cached a few minutes. */
+async function remoteApkAvailable(link: string): Promise<boolean> {
+  const now = Date.now();
+  if (apkProbe && apkProbe.url === link && now - apkProbe.at < APK_PROBE_MS) return apkProbe.ok;
+  let ok = false;
+  try {
+    ok = (await fetch(link, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(5000) })).ok;
+  } catch {
+    ok = false;
+  }
+  apkProbe = { url: link, ok, at: now };
+  return ok;
+}
+
+/**
+ * The Android app, at one stable address for the pairing page and anyone sharing a link:
+ * the APK bundled with this deployment (server/public/mano.apk, put there by the deploy workflow),
+ * else the configured APK_URL if it answers, else the download page with a 404 that says the file is not ready.
+ */
+async function apkDownload(env: Env, req: Request, url: URL): Promise<Response> {
+  const head = req.method === "HEAD";
+  const bundled = await env.ASSETS.fetch(new Request(new URL("/mano.apk", url), { method: head ? "HEAD" : "GET" }));
+  if (bundled.ok) {
+    const out = new Response(head ? null : bundled.body, bundled);
+    out.headers.set("Content-Type", APK_TYPE);
+    out.headers.set("Content-Disposition", 'attachment; filename="mano.apk"');
+    out.headers.set("Cache-Control", "no-cache");
+    out.headers.set("X-Content-Type-Options", "nosniff");
+    return out;
+  }
+  const remote = (env.APK_URL ?? "").trim();
+  let remoteOrigin = "";
+  try {
+    remoteOrigin = new URL(remote).origin;
+  } catch {
+    /* not a URL */
+  }
+  if (/^https:\/\//i.test(remote) && remoteOrigin !== url.origin && (await remoteApkAvailable(remote))) {
+    return new Response(null, { status: 302, headers: { Location: remote, "Cache-Control": "no-store" } });
+  }
+  const page = await asset(env, req, "/download");
+  return new Response(page.body, { status: 404, headers: page.headers });
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -113,11 +161,14 @@ export default {
         version: u.SERVER_VERSION,
         signup: true,
         signupCode: !!env.SIGNUP_CODE,
-        apkUrl: env.APK_URL ?? "",
+        apkUrl: `${url.origin}/mano.apk`,
+        playUrl: env.PLAY_URL ?? "",
         operator: env.OPERATOR_NAME ?? "",
         contact: env.CONTACT_EMAIL ?? "",
       });
     }
+    if (p === "/mano.apk") return apkDownload(env, req, url);
+    if (p === "/download") return asset(env, req, "/download");
     if (p === "/login" && req.method !== "GET" && req.method !== "HEAD") return loginOrSignup(req, env, "/login");
     if (p === "/signup") return loginOrSignup(req, env, "/signup");
     if (p === "/account/delete" && req.method === "POST") return loginOrSignup(req, env, "/account/delete");

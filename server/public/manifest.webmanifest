@@ -8,8 +8,57 @@
   "theme_color": "#f7f8fb",
   "lang": "ko",
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "id": "/app",
+  "description": "AI 비서가 집에 있는 안드로이드 공기계를 대신 조작해요. 결제·본인인증은 내 폰으로 승인해야만 진행돼요.",
+  "shortcuts": [
+    {
+      "name": "승인 요청",
+      "short_name": "승인",
+      "url": "/app#home",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "공기계 화면",
+      "short_name": "화면",
+      "url": "/app#screen",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "AI 연결",
+      "short_name": "연결",
+      "url": "/app#connect",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

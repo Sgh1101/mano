@@ -45,3 +45,15 @@
 ## 6. 출시 후
 - 새 버전: `v0.2.1`처럼 태그를 올리면 CI가 AAB/APK를 만들어 GitHub 릴리스에 붙여요 → Play Console에 AAB 업로드
 - 서버 업데이트는 앱 심사와 무관하게 바로 배포돼요.
+
+## 7. 앱 파일(APK)을 서버에서 바로 받게 하기 (👤 처음 한 번)
+저장소가 비공개라 GitHub 릴리스의 APK는 다른 사람이 받을 수 없어요. 스토어 출시 전까지는 서버가 APK를 직접 나눠 주게 해요.
+1. Cloudflare → 오른쪽 위 프로필 → **My Profile → API Tokens → Create Token** → 템플릿 **Edit Cloudflare Workers** → 만들기 → 토큰 복사
+2. Cloudflare → **Workers & Pages** 화면 오른쪽의 **Account ID** 복사
+3. GitHub 저장소 → Settings → Secrets and variables → Actions → **New repository secret**
+   - `CLOUDFLARE_API_TOKEN` = 1번 토큰, `CLOUDFLARE_ACCOUNT_ID` = 2번 값
+4. GitHub → **Actions → deploy → Run workflow** (Worker 이름 기본값 `mano` = `mano.<계정>.workers.dev`)
+   → 앱 빌드 → 서버 테스트 → 배포까지 자동으로 해요. 끝나면 `https://<서버>/mano.apk`와 `/download`에서 바로 받을 수 있어요.
+- 업로드 키 시크릿(1번 섹션)이 있으면 같은 키로 서명돼서, 다음 배포 때 받은 APK가 기존 앱 위에 덮어 설치돼요.
+- 대시보드에서 정한 변수(`--keep-vars`)와 시크릿(`SIGNUP_CODE`)은 그대로 유지돼요.
+- 플레이 스토어에 올라가면 서버 변수 `PLAY_URL`에 스토어 주소를 넣어요. 연결 페이지와 `/download`가 스토어 버튼을 먼저 보여 줘요.

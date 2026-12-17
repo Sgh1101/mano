@@ -14,20 +14,25 @@
   <main class="card narrow">
     <div class="mark"><img src="/icons/icon.svg" alt=""><span>마노</span></div>
     <h1>공기계 연결</h1>
-    <p class="lead">이 폰을 AI 비서의 손발로 써요. 결제·본인인증은 주인 폰으로 승인해야만 진행돼요.</p>
+    <p class="lead">이 폰을 AI 비서의 손발로 써요. 세 단계면 끝나요. 결제·본인인증은 주인 폰으로 승인해야만 진행돼요.</p>
 
-    <p id="notAndroid" class="callout hidden">이 페이지는 <b>공기계(안드로이드)</b>에서 열어야 해요. 공기계 카메라로 QR을 찍어 주세요.</p>
+    <p id="notAndroid" class="callout hidden">이 페이지는 <b>공기계(안드로이드)</b>에서 열어야 해요. 공기계 카메라로 QR을 찍거나, 이 링크를 공기계로 보내 주세요.</p>
+    <p id="expired" class="callout hidden">연결 코드가 없거나 잘못됐어요. 관리 페이지에서 QR을 다시 만들어 주세요.</p>
 
     <section class="step" id="install">
       <span class="step-num">1</span>
       <div class="step-body">
         <h2>마노 앱 설치</h2>
-        <a id="apk" class="btn big" href="#" rel="noreferrer">APK 내려받기</a>
-        <ol class="steps">
-          <li>다운로드가 끝나면 <b>열기</b>를 눌러요.</li>
-          <li>"출처를 알 수 없는 앱" 안내가 나오면 <b>설정 → 이 출처 허용</b> 후 <b>설치</b>.</li>
-          <li>이미 설치했다면 건너뛰세요.</li>
+        <p id="apkChecking" class="muted">설치 방법을 확인하는 중…</p>
+        <a id="playBtn" class="btn primary big hidden" href="#" rel="noreferrer">Play 스토어에서 설치</a>
+        <a id="apkBtn" class="btn big hidden" href="/mano.apk" rel="noreferrer">앱 내려받기 (APK)</a>
+        <p id="apkMissing" class="callout hidden">설치 파일이 아직 준비되지 않았어요. 운영자(<span id="apkContact">관리자</span>)에게 문의해 주세요.</p>
+        <ol class="steps" id="apkTips">
+          <li>다운로드가 끝나면 알림이나 다운로드 폴더에서 <b>열기</b>를 눌러요.</li>
+          <li>"출처를 알 수 없는 앱" 안내가 나오면 <b>설정 → 이 출처 허용</b>, 뒤로 와서 <b>설치</b>.</li>
+          <li>"Play 프로텍트" 경고가 나오면 <b>세부정보 → 무시하고 설치</b>.</li>
         </ol>
+        <p class="muted small-note">이미 설치했다면 2단계로 넘어가세요.</p>
       </div>
     </section>
 
@@ -36,21 +41,21 @@
       <div class="step-body">
         <h2>앱과 연결</h2>
         <a id="open" class="btn primary big" href="#">마노 앱에서 연결하기</a>
-        <p class="muted">버튼이 안 되면 링크를 복사해 마노 앱의 <b>연결 링크 붙여넣기</b>에 넣으세요.</p>
-        <div class="copy"><input id="link" readonly><button id="copy">복사</button></div>
+        <p class="muted small-note">앱이 열리면 <b>연결</b>을 눌러요. 버튼이 안 되면 링크를 복사해 마노 앱의 <b>연결 링크 붙여넣기</b>에 넣으세요.</p>
+        <div class="copy"><input id="link" readonly aria-label="연결 링크"><button id="copy" type="button">복사</button></div>
       </div>
     </section>
 
     <section class="step">
       <span class="step-num">3</span>
       <div class="step-body">
-        <h2>권한 켜기</h2>
-        <p class="muted">앱 안내대로 접근성 권한(화면 읽기·대신 누르기)을 켜면 끝이에요. 회색으로 막혀 있으면 앱 정보 → ⋮ → <b>제한된 설정 허용</b>을 먼저 눌러요.</p>
+        <h2>접근성 권한 켜기</h2>
+        <p class="muted">앱의 <b>준비 체크리스트</b>대로 안내에 동의하고 <b>접근성 서비스</b>를 켜면 끝이에요. 주인 폰의 관리 페이지에 <b>온라인</b>이 떠요.</p>
+        <p class="muted small-note">회색으로 막혀 있으면: 앱 정보 → 오른쪽 위 ⋮ → <b>제한된 설정 허용</b> 후 다시 켜요 (안드로이드 13 이상).</p>
       </div>
     </section>
-
-    <p id="expired" class="callout hidden">연결 코드가 없어요. 관리 페이지에서 QR을 다시 만들어 주세요.</p>
   </main>
+  <script src="/assets/install.js"></script>
   <script src="/assets/pair.js"></script>
 </body>
 </html>

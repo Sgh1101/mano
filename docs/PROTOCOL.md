@@ -115,5 +115,14 @@ GET /device/ws   Authorization: Bearer <token>   (Upgrade: websocket)
 ## 3. 관리 페이지 ↔ 서버
 
 `/owner/api/*` — 세션 쿠키 `__Host-sonbal` + 모든 POST에 `X-Sonbal: 1` 헤더.
+`state`의 `ai: {firstSeen, lastSeen}`은 올바른 AI 토큰으로 MCP·REST 요청이 처음/마지막으로 들어온 시각이에요
+(도구를 아직 안 써도 커넥터를 추가하는 순간 기록돼요, 1분에 한 번만 저장). 관리 페이지는 이걸로 "AI 연결됨"을 보여 줘요.
 `state`, `requests/<id>` (승인·거절·답변), `requests/<id>/shot`, `pause`, `pair`, `unpair`, `control` (원격 조작),
 `agent-token` (AI 주소 재발급), `push/*`, `ntfy`, `login-link`, `logout-all`.
+
+## 4. 앱 받기
+
+- `GET /mano.apk` — 서버에 같이 올린 APK(`server/public/mano.apk`, deploy 워크플로가 넣음)가 있으면 그 파일,
+  없으면 `APK_URL`이 실제로 열릴 때만(10분 캐시) 그 주소로 302, 둘 다 아니면 `/download` 안내 페이지를 404로.
+- `GET /download` — 공기계용 앱 받기 페이지. `PLAY_URL`이 있으면 스토어 버튼을 먼저 보여 줘요.
+- `GET /api/info` → `apkUrl`(항상 `<서버>/mano.apk`), `playUrl`.
