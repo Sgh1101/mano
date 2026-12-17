@@ -51,7 +51,10 @@ class MainActivity : Activity() {
     private lateinit var statusTitle: TextView
     private lateinit var statusDetail: TextView
     private lateinit var lastAction: TextView
+    private lateinit var nextStep: android.widget.Button
     private lateinit var pauseSwitch: Switch
+    private lateinit var screen: LinearLayout
+    private lateinit var statusCard: LinearLayout
     private var syncingSwitch = false
     private lateinit var pairingBox: LinearLayout
     private lateinit var aiBox: LinearLayout
@@ -107,6 +110,7 @@ class MainActivity : Activity() {
         renderChecklist()
         renderAi()
         renderOwnerUnlock()
+        arrange()
         // Accessibility switched on in system settings without reading the disclosure first: ask now.
         if (!settings.accessibilityConsent && isServiceEnabled() && disclosureDialog == null && pairDialog == null) {
             showAccessibilityDisclosure(openSettingsAfter = false)
@@ -175,7 +179,7 @@ class MainActivity : Activity() {
             cm.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
             toast(done)
         }
-        box.addView(text("그록 · Claude · ChatGPT", 15f).apply { typeface = MEDIUM })
+        box.addView(text("Claude · ChatGPT · 그록", 15f).apply { typeface = MEDIUM })
         box.addView(muted("주소를 AI 설정의 커넥터에 추가하고(인증 없음), 첫 프롬프트를 채팅에 붙여 넣어요."))
         val r1 = row()
         r1.addView(button("주소 복사", primary = true) { copy("마노 주소", info.mcpUrl, "주소를 복사했어요. AI 커넥터에 붙여 넣으세요") })
@@ -277,6 +281,7 @@ class MainActivity : Activity() {
         val content = column(16).apply {
             setPadding(dp(16), dp(20), dp(16), dp(16))
         }
+        screen = content
 
         content.addView(row().apply {
             addView(ImageView(this@MainActivity).apply {
@@ -292,8 +297,9 @@ class MainActivity : Activity() {
             setPadding(0, dp(14), 0, dp(18))
         })
 
-        // Status
-        content.addView(card().apply {
+        // Status, with the one thing to do next while setup is unfinished
+        statusCard = card()
+        content.addView(statusCard.apply {
             setPadding(dp(18), dp(20), dp(18), dp(10))
             val head = row()
             statusDot = dot(Palette.gray)
@@ -306,6 +312,16 @@ class MainActivity : Activity() {
                 addView(statusDetail)
             })
             addView(head)
+            nextStep = button("", primary = true) {}.apply {
+                visibility = View.GONE
+                textSize = 15f
+                minHeight = dp(50)
+                minimumHeight = dp(50)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(16)
+                }
+            }
+            addView(nextStep)
             lastAction = text("", 13f, Palette.ink).apply {
                 background = rounded(Palette.sunken, 12)
                 setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -422,9 +438,9 @@ class MainActivity : Activity() {
         val serviceOn = AgentService.instance != null
         val paired = settings.isPaired
         val (color, title, detail) = when {
-            !paired -> Triple(Palette.gray, "연결이 필요해요", "아래 '서버와 연결'을 먼저 해 주세요.")
-            !settings.accessibilityConsent -> Triple(Palette.amber, "접근성 사용 안내에 동의해 주세요", "준비 체크리스트의 첫 항목을 눌러요.")
-            !serviceOn -> Triple(Palette.amber, "접근성 권한을 켜 주세요", "준비 체크리스트의 두 번째 항목을 눌러요.")
+            !paired -> Triple(Palette.gray, "연결이 필요해요", "주인 폰의 마노 관리 페이지에서 ‘연결 QR 만들기’를 누르고, 이 폰 카메라로 찍어요.")
+            !settings.accessibilityConsent -> Triple(Palette.amber, "접근성 사용 안내에 동의해 주세요", "마노가 화면에서 무엇을 읽는지 확인하고 동의하면 다음 단계로 가요.")
+            !serviceOn -> Triple(Palette.amber, "접근성 권한을 켜 주세요", "설정 → 접근성 → 설치된 앱 → 마노 → 사용. 회색으로 막혀 있으면 앱 정보 → ⋮ → 제한된 설정 허용.")
             st.link == Link.REJECTED -> Triple(Palette.red, "다시 연결해 주세요", st.detail)
             st.localPaused -> Triple(Palette.blue, "AI 일시정지됨 (이 폰)", "위 스위치나 알림에서 다시 허용할 수 있어요.")
             st.consolePaused -> Triple(Palette.blue, "AI 일시정지됨 (관리 페이지)", "관리 페이지에서 다시 허용할 수 있어요.")
@@ -436,6 +452,37 @@ class MainActivity : Activity() {
         statusDetail.text = detail
         lastAction.text = if (st.lastAction.isNotEmpty()) "마지막 동작 · ${st.lastAction}" else ""
         lastAction.visibility = if (st.lastAction.isNotEmpty()) View.VISIBLE else View.GONE
+        val next: Pair<String, () -> Unit>? = when {
+            !paired -> null
+            !settings.accessibilityConsent -> "접근성 안내 보고 동의하기" to { showAccessibilityDisclosure(openSettingsAfter = true) }
+            !serviceOn -> (if (isServiceEnabled()) "접근성 설정 열기 (껐다 다시 켜기)" else "접근성 서비스 켜기") to { openAccessibilitySettings() }
+            else -> null
+        }
+        nextStep.visibility = if (next == null) View.GONE else View.VISIBLE
+        if (next != null) {
+            nextStep.text = next.first
+            nextStep.setOnClickListener { next.second() }
+        }
+        arrange()
+    }
+
+    /**
+     * Setup first: until the phone is ready, the steps sit right under the status card;
+     * once it is, the AI connection comes first and the setup cards move down.
+     */
+    private fun arrange() {
+        if (!::screen.isInitialized) return
+        val paired = settings.isPaired
+        val ready = paired && settings.accessibilityConsent && isServiceEnabled() && AgentService.instance != null
+        val order: List<View> = when {
+            !paired -> listOf(pairingBox, checklist, aiBox)
+            !ready -> listOf(checklist, pairingBox, aiBox)
+            else -> listOf(aiBox, checklist, pairingBox)
+        }
+        val start = screen.indexOfChild(statusCard) + 1
+        if (order.withIndex().all { (i, v) -> screen.getChildAt(start + i) === v }) return
+        order.forEach { screen.removeView(it) }
+        order.forEachIndexed { i, v -> screen.addView(v, start + i) }
     }
 
     private fun renderPairing() {
@@ -628,6 +675,7 @@ class MainActivity : Activity() {
             renderPairing()
             renderStatus()
             renderChecklist()
+            arrange()
         }
     }
 
@@ -643,6 +691,7 @@ class MainActivity : Activity() {
                 renderAi()
                 renderPairing()
                 renderStatus()
+                arrange()
             }
             .setNegativeButton("취소", null)
             .show()
