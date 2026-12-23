@@ -1,5 +1,7 @@
 package io.github.sgh1101.sonbal.policy
 
+import kotlin.math.hypot
+
 /** What kind of on-screen element an action targets. */
 enum class Kind { BUTTON, INPUT, CHECKBOX, SWITCH, RADIO, IMAGE, ITEM, SCROLL, TEXT, NONE }
 
@@ -26,12 +28,28 @@ sealed interface Action {
     data class Tap(val target: Target?, val longPress: Boolean = false) : Action
     data class TypeText(val target: Target?, val text: String, val submit: Boolean = false) : Action
     data class PressKey(val key: String) : Action
-    /** [target] is the element under the swipe's starting point. */
-    data class Swipe(val target: Target?) : Action
+    /**
+     * [target] is the element under the swipe's starting point. [tapLike] marks a swipe that ends where it
+     * began (see [isTapLikeSwipe]): Android delivers those as a click, so they are judged as a tap.
+     */
+    data class Swipe(val target: Target?, val tapLike: Boolean = false) : Action
     data class Scroll(val target: Target?) : Action
     data class OpenApp(val packageName: String, val label: String = "") : Action
     /** [handlerPackage] is the app that would open the link, if known. */
     data class OpenUrl(val url: String, val handlerPackage: String? = null, val handlerLabel: String = "") : Action
+}
+
+/**
+ * True when a swipe from (x1,y1) to (x2,y2) reaches the app as a click: it hardly moves, or it never leaves
+ * the pressable element it started on ([left]..[bottom], if any). [slop] is how far outside still counts.
+ */
+fun isTapLikeSwipe(
+    x1: Float, y1: Float, x2: Float, y2: Float, slop: Float,
+    left: Int? = null, top: Int = 0, right: Int = 0, bottom: Int = 0,
+): Boolean {
+    if (hypot(x2 - x1, y2 - y1) <= slop) return true
+    if (left == null) return false
+    return x2 >= left - slop && x2 <= right + slop && y2 >= top - slop && y2 <= bottom + slop
 }
 
 enum class Category(val wire: String, val korean: String) {
@@ -80,7 +98,7 @@ class SafetyPolicy(val config: PolicyConfig = PolicyConfig()) {
             is Action.PressKey -> keyRules(action, screen, verdicts)
             is Action.Scroll -> Unit
             is Action.Tap -> tapRules(action.target, screen, verdicts)
-            is Action.Swipe -> swipeRules(action.target, screen, verdicts)
+            is Action.Swipe -> swipeRules(action, screen, verdicts)
             is Action.TypeText -> typeRules(action, screen, verdicts)
             is Action.OpenApp -> openAppRules(action, verdicts)
             is Action.OpenUrl -> openUrlRules(action, verdicts)
@@ -135,6 +153,9 @@ class SafetyPolicy(val config: PolicyConfig = PolicyConfig()) {
         Rules.PAYMENT_QUESTION.findIn(screen.texts)?.let {
             out += Verdict.NeedsApproval(Category.PAYMENT, "결제 확인 화면에서 엔터(제출)를 누르려고 해요")
         }
+        screen.texts.firstOrNull { Text.compact(it).length <= 30 && Rules.PAYMENT_SUBMIT.matches(it) }?.let {
+            out += Verdict.NeedsApproval(Category.PAYMENT, "결제 버튼(‘${Text.clip(Text.tidy(it), 40)}’)이 있는 화면에서 엔터(제출)를 누르려고 해요")
+        }
         Rules.IDENTITY_SCREEN.findIn(screen.texts)?.let { kw ->
             out += Verdict.NeedsApproval(Category.IDENTITY, "본인인증 화면(‘$kw’)에서 엔터(제출)를 누르려고 해요")
         }
@@ -168,10 +189,12 @@ class SafetyPolicy(val config: PolicyConfig = PolicyConfig()) {
             return
         }
 
+        if (label.isBlank() && target.hint.isBlank() && isPressKind(target.kind)) unlabelledRules(passwordScreen, screen, out)
+
         val shown = Text.clip(Text.tidy(label), 60)
         val confirmLike = isConfirmLabel(label)
 
-        if (isPaymentLabel(label, target.kind)) {
+        if (isPaymentLabel(label, target.kind) || isLongPaymentLabel(label, target.kind) || isStorePurchase(label, target.kind, screen)) {
             out += Verdict.NeedsApproval(Category.PAYMENT, "결제 버튼이에요: ‘$shown’")
         } else if (confirmLike && Rules.PAYMENT_QUESTION.findIn(screen.texts) != null) {
             out += Verdict.NeedsApproval(Category.PAYMENT, "결제 확인 창의 ‘$shown’ 버튼이에요")
@@ -197,9 +220,27 @@ class SafetyPolicy(val config: PolicyConfig = PolicyConfig()) {
         customRule(label, out)
     }
 
-    private fun swipeRules(target: Target?, screen: ScreenContext, out: MutableList<Verdict>) {
-        sensitiveAppRule(screen, out)
-        if (target != null) {
+    /**
+     * A button with no readable text: secure PIN keypads and picture-only "yes" buttons look like this.
+     * Judged by what the screen asks. (A checkout page alone is not enough: its back and +/- icons are often
+     * unlabelled too.)
+     */
+    private fun unlabelledRules(passwordScreen: String?, screen: ScreenContext, out: MutableList<Verdict>) {
+        if (Rules.PAYMENT_QUESTION.findIn(screen.texts) != null) {
+            out += Verdict.NeedsApproval(Category.PAYMENT, "결제 확인 창에서 글자 없는 버튼을 누르려고 해요")
+        }
+        Rules.IDENTITY_SCREEN.findIn(screen.texts)?.let { kw ->
+            out += Verdict.NeedsApproval(Category.IDENTITY, "본인인증 화면(‘$kw’)에서 글자 없는 버튼을 누르려고 해요")
+        }
+        if (passwordScreen != null) {
+            out += Verdict.NeedsApproval(Category.IDENTITY, "비밀번호 입력 화면에서 글자 없는 버튼을 누르려고 해요")
+        }
+    }
+
+    private fun swipeRules(action: Action.Swipe, screen: ScreenContext, out: MutableList<Verdict>) {
+        val target = action.target
+        if (action.tapLike) tapRules(target, screen, out) else sensitiveAppRule(screen, out)
+        if (target != null && target.label.isNotBlank()) {
             val label = target.label
             val shown = Text.clip(Text.tidy(label), 60)
             if (isPaymentLabel(label, Kind.BUTTON)) out += Verdict.NeedsApproval(Category.PAYMENT, "밀어서 결제하는 버튼이에요: ‘$shown’")
@@ -285,6 +326,20 @@ class SafetyPolicy(val config: PolicyConfig = PolicyConfig()) {
         return false
     }
 
+    /**
+     * Text merged from a whole card can be too long for [isPaymentLabel]; the button's own words then sit at
+     * either end. Only unmistakable payment words count here.
+     */
+    private fun isLongPaymentLabel(label: String, kind: Kind): Boolean {
+        if (!isPressKind(kind)) return false
+        val c = Text.compact(label)
+        if (c.length <= 80) return false
+        return Rules.PAYMENT_STRONG.matches(Text.tidy(label).take(30)) || Rules.PAYMENT_STRONG.matches(Text.tidy(label).takeLast(30))
+    }
+
+    private fun isStorePurchase(label: String, kind: Kind, screen: ScreenContext): Boolean =
+        screen.packageName in Rules.STORE_PACKAGES && isPressKind(kind) && Rules.STORE_PURCHASE.matches(Text.compact(label))
+
     private fun isConfirmLabel(label: String): Boolean {
         val c = Text.compact(label)
         return c.isNotEmpty() && c.length <= 14 && Rules.CONFIRM_LABELS.matches(label)
@@ -292,6 +347,9 @@ class SafetyPolicy(val config: PolicyConfig = PolicyConfig()) {
 
     private fun isActionKind(kind: Kind) =
         kind == Kind.BUTTON || kind == Kind.IMAGE || kind == Kind.ITEM || kind == Kind.TEXT || kind == Kind.NONE
+
+    /** Things that do something when pressed, unlike fields, toggles and plain text. */
+    private fun isPressKind(kind: Kind) = kind == Kind.BUTTON || kind == Kind.IMAGE || kind == Kind.ITEM
 
     private fun schemeOf(url: String): String {
         val m = Regex("^([A-Za-z][A-Za-z0-9+.-]*):").find(url.trim()) ?: return ""

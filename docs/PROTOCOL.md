@@ -57,7 +57,7 @@ GET /device/ws   Authorization: Bearer <token>   (Upgrade: websocket)
 | `{"t":"res","id":"<cmd id>","ok":true,"data":{...}}` | 명령 결과 |
 | `{"t":"res","id":"...","ok":false,"code":"BLOCKED","error":"..."}` | 실패 |
 | `{"t":"res","id":"...","ok":false,"code":"APPROVAL_REQUIRED","error":"...","approval":{"id","category","reason","title"},"data":{"screen":{...,"shot":"<jpeg base64>"}}}` | 승인 필요 (보류됨) |
-| `{"t":"approval_done","id":"<승인id>","ok":true,"message":"Tapped ‘결제하기’."}` | 승인된 행동의 결과 |
+| `{"t":"approval_done","id":"<승인id>","ok":true,"message":"Tapped ‘결제하기’."}` | 승인된 행동의 결과. 요청 뒤 AI가 다른 조작을 했으면 실행하지 않고 `ok:false` |
 
 오류 코드: `BLOCKED`, `PAUSED`, `LOCKED`, `STALE`(화면이 바뀌어 번호가 무효), `NOT_FOUND`, `NOT_INPUT`, `NO_FOCUS`,
 `INVALID`, `UNSUPPORTED`, `FAILED`, `TIMEOUT`. 서버가 만드는 것: `OFFLINE`, `TIMEOUT`, `PAUSED`.

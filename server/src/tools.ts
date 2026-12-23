@@ -430,7 +430,8 @@ function phoneFailure(r: PhoneResult): ToolOutput {
             phoneLine +
             `Reason: ${cat} — ${clip(a.reason, 300)}\n` +
             `The owner was notified on their own phone. The action runs automatically once they approve. ` +
-            `Tell the user in one line that the owner needs to approve, then call wait_for_owner {"request_id":"${a.id}"}.`,
+            `Tell the user in one line that the owner needs to approve, then call wait_for_owner {"request_id":"${a.id}"}. ` +
+            `Until then only look (phone_screen, phone_wait): any other action on the phone cancels this request.`,
         },
       ],
       isError: false,

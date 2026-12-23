@@ -209,6 +209,91 @@ class SafetyPolicyTest {
         assertAllowed(p.evaluate(Action.Tap(btn("검색")), plain))
     }
 
+    // ------------------------------------------------------------------ ways around the button rules
+
+    private val payDialog = ScreenContext("com.coupang.mobile", "쿠팡", listOf("12,900원을 결제하시겠습니까?", "취소", "확인"))
+    private val pinPad = ScreenContext("com.coupang.mobile", "쿠팡", listOf("결제 비밀번호 6자리를 입력해주세요", "재배열"))
+
+    @Test
+    fun swipeThatIsReallyATapFollowsTapRules() {
+        fun swipe(t: Target?, s: ScreenContext) = policy.evaluate(Action.Swipe(t, tapLike = true), s)
+        assertBlocked(swipe(btn("1"), pinPad))
+        assertApproval(swipe(btn("확인"), payDialog), Category.PAYMENT)
+        assertApproval(swipe(btn("다음"), idScreen), Category.IDENTITY)
+        assertApproval(swipe(btn("회원탈퇴"), plain), Category.DESTRUCTIVE)
+        assertApproval(swipe(null, pinPad), Category.IDENTITY)
+        assertAllowed(swipe(btn("장바구니 담기"), plain))
+        // A real swipe away from the element does not click it (e.g. swiping up on a lock screen).
+        assertAllowed(policy.evaluate(Action.Swipe(btn("다음")), idScreen))
+        assertAllowed(policy.evaluate(Action.Swipe(null), idScreen))
+    }
+
+    @Test
+    fun tapLikeSwipeGeometry() {
+        assertTrue(isTapLikeSwipe(100f, 100f, 100f, 100f, 48f))
+        assertTrue(isTapLikeSwipe(100f, 100f, 130f, 100f, 48f))
+        assertFalse(isTapLikeSwipe(100f, 100f, 400f, 100f, 48f))
+        // Long, but it never leaves the wide button it started on.
+        assertTrue(isTapLikeSwipe(100f, 100f, 400f, 100f, 48f, 50, 80, 450, 160))
+        assertFalse(isTapLikeSwipe(100f, 100f, 100f, 900f, 48f, 50, 80, 450, 160))
+    }
+
+    @Test
+    fun unlabelledSliderOnCheckoutNeedsApproval() {
+        val slide = ScreenContext("com.coupang.mobile", "쿠팡", listOf("밀어서 결제하기"))
+        assertApproval(policy.evaluate(Action.Swipe(btn("", Kind.IMAGE)), slide), Category.PAYMENT)
+        assertAllowed(policy.evaluate(Action.Swipe(btn("", Kind.IMAGE)), plain))
+    }
+
+    @Test
+    fun unlabelledButtonsAreJudgedByTheScreen() {
+        assertApproval(tap("", pinPad, Kind.IMAGE), Category.IDENTITY)
+        assertApproval(tap("", payDialog), Category.PAYMENT)
+        assertApproval(tap("", idScreen), Category.IDENTITY)
+        assertAllowed(tap("", plain))
+        assertAllowed(tap("", idScreen, Kind.INPUT)) // focusing a field sends nothing
+        assertAllowed(tap("", idScreen, Kind.CHECKBOX))
+    }
+
+    @Test
+    fun paymentButtonInsideALongLabelNeedsApproval() {
+        val info = "로켓배송 내일 도착 예정 상품 3개 배송비 무료 쿠폰 할인 적용 포인트 적립 예정 배송지 우리집 문 앞에 놓아 주세요 부재 시 경비실에 맡겨 주세요 일회용 포장 최소화 부탁드려요 주문 정보를 다시 한번 꼼꼼하게 확인해 주세요"
+        assertTrue(Text.compact(info).length > 80)
+        assertApproval(tap("$info 결제하기"), Category.PAYMENT)
+        assertApproval(tap("결제하기 $info"), Category.PAYMENT)
+        assertAllowed(tap(info))
+        assertAllowed(tap("$info 결제하기", plain, Kind.TEXT))
+    }
+
+    @Test
+    fun enterOnCheckoutNeedsApproval() {
+        val checkout = ScreenContext("com.coupang.mobile", "쿠팡", listOf("배송 메모", "총 12,900원 결제하기"))
+        assertApproval(policy.evaluate(Action.PressKey("enter"), checkout), Category.PAYMENT)
+        val memo = Target(hint = "배송 메모", kind = Kind.INPUT)
+        assertApproval(policy.evaluate(Action.TypeText(memo, "문 앞", submit = true), checkout), Category.PAYMENT)
+        assertAllowed(policy.evaluate(Action.TypeText(memo, "문 앞"), checkout))
+        // Searching stays free where payment words are only navigation or promotion.
+        val home = ScreenContext("com.coupang.mobile", "쿠팡", listOf("검색", "주문", "결제 내역", "30,000원 이상 구매 시 무료배송", "선물하기"))
+        assertAllowed(policy.evaluate(Action.PressKey("enter"), home))
+    }
+
+    @Test
+    fun appStorePurchaseButtonsNeedApproval() {
+        val play = ScreenContext("com.android.vending", "Google Play 스토어", listOf("프리미엄", "월 9,900원"))
+        for (label in listOf("구매", "구독", "원탭 구매", "1-탭 구매", "Buy", "Subscribe", "1-tap buy", "₩5,500", "5,500원")) {
+            assertApproval(tap(label, play), Category.PAYMENT)
+        }
+        for (label in listOf("설치", "업데이트", "열기", "검색")) assertAllowed(tap(label, play))
+        // Following a channel elsewhere is not a purchase.
+        assertAllowed(tap("구독", ScreenContext("com.google.android.youtube", "YouTube", listOf("구독"))))
+    }
+
+    @Test
+    fun freeTrialsNeedApproval() {
+        assertApproval(tap("무료 체험 시작하기"), Category.PAYMENT)
+        assertApproval(tap("Start free trial"), Category.PAYMENT)
+    }
+
     @Test
     fun strictestVerdictWins() {
         // A payment button inside a bank app is reported as payment, the more specific reason.
