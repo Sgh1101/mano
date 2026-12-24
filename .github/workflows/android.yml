@@ -2,7 +2,7 @@ name: android
 
 on:
   push:
-    branches: ["**"]
+    branches: [main] # branches are tested by their pull request
     tags: ["v*"]
     paths: ["android/**", ".github/workflows/android.yml"]
   pull_request:
@@ -13,6 +13,11 @@ on:
         description: "Personal build: the phone may type the owner's saved PIN on the lock screen (never published)"
         type: boolean
         default: false
+
+# A newer push to the same pull request replaces the run in progress; main and tags always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: write # attach the APK to releases

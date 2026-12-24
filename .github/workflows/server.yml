@@ -2,10 +2,16 @@ name: server
 
 on:
   push:
+    branches: [main] # branches are tested by their pull request
     paths: ["server/**", ".github/workflows/server.yml"]
   pull_request:
     paths: ["server/**", ".github/workflows/server.yml"]
   workflow_dispatch:
+
+# A newer push to the same pull request replaces the run in progress; main and tags always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
