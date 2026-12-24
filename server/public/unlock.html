@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8fb">
+  <meta name="color-scheme" content="light">
+  <title>마노 — 잠금 화면 자동 해제 버전</title>
+  <link rel="icon" href="/icons/icon.svg">
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="center">
+  <main class="card narrow">
+    <div class="mark"><img src="/icons/icon.svg" alt=""><span>마노</span></div>
+    <h1>잠금 화면 자동 해제 버전</h1>
+    <p class="lead">숫자 PIN으로 잠긴 공기계도 AI 명령이 오면 폰이 스스로 잠금을 풀어요. 잠금을 없앨 수 있다면 <a href="/download">기본 버전</a>이 더 안전해요.</p>
+
+    <div class="callout">
+      <b>설치 전에 꼭 읽어 주세요</b>
+      <ul class="warn-list">
+        <li><b>AI 주소나 토큰이 새면 남이 잠긴 폰까지 열고 화면을 볼 수 있어요.</b> 새었다면 관리 페이지 → 연결에서 바로 새로 만드세요.</li>
+        <li><b>평소 쓰는 폰에는 설치하지 마세요.</b> 은행·인증 앱과 개인 사진이 없는 전용 공기계에만 쓰세요.</li>
+        <li>다른 곳에서 쓰는 PIN과 <b>다른 PIN</b>을 정하세요.</li>
+        <li>Google Play에 올리지 않는 버전이에요. 업데이트는 이 페이지에서 직접 받아야 해요.</li>
+      </ul>
+    </div>
+
+    <h2 class="sub-head">그대로 지켜지는 것</h2>
+    <ul class="perks mt">
+      <li>PIN은 폰 안에만 암호화해 저장해요. 서버와 AI에는 보내지 않아요.</li>
+      <li>결제·본인인증은 여전히 내 승인이 있어야 진행돼요.</li>
+      <li>처음엔 꺼져 있고, 2번 연속 실패하면 스스로 꺼져요.</li>
+    </ul>
+
+    <label class="check"><input type="checkbox" id="agree"> <span>위험을 이해했고, 내가 가진 전용 공기계에만 설치할게요</span></label>
+    <button id="get" type="button" class="primary big mt" disabled>앱 내려받기 (APK)</button>
+    <p id="missing" class="callout hidden">설치 파일이 아직 준비되지 않았어요. 운영자에게 문의해 주세요.</p>
+
+    <h2 class="sub-head">설치한 다음</h2>
+    <ol class="steps">
+      <li>기본 버전과 같은 방법으로 QR을 찍어 연결해요.</li>
+      <li>앱 아래쪽 <b>잠금 화면 자동 해제</b>에서 이 폰의 숫자 PIN을 저장해요.</li>
+      <li><b>AI 명령 때 잠금 해제 허용</b>을 켜고 안내에 동의해요.</li>
+    </ol>
+    <p class="foot"><a href="/download">기본 버전 받기</a> · <a href="/privacy">개인정보처리방침</a></p>
+  </main>
+  <script src="/assets/unlock.js"></script>
+</body>
+</html>

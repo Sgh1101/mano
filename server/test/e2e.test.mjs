@@ -261,6 +261,19 @@ test("static pages and security headers", async () => {
   if (r.status === 404) assert.match(await r.text(), /설치 파일이 아직 준비되지 않았어요/);
 });
 
+test("the self-unlocking build is offered only behind its warning", async () => {
+  const page = await (await fetch(`${BASE}/unlock`)).text();
+  assert.match(page, /남이 잠긴 폰까지 열고/);
+  assert.match(page, /id="get"[^>]* disabled/);
+  const r = await fetch(`${BASE}/mano-unlock.apk`, { redirect: "manual" });
+  if (r.status === 200) assert.equal(r.headers.get("content-type"), "application/vnd.android.package-archive");
+  else {
+    assert.equal(r.status, 404);
+    assert.match(await r.text(), /설치 파일이 아직 준비되지 않았어요/);
+  }
+  assert.doesNotMatch(await (await fetch(`${BASE}/download`)).text(), /mano-unlock\.apk/, "no direct link past the warning");
+});
+
 test("the pairing page opens the installed app (same package as the Android build)", async () => {
   const gradle = readFileSync(join(ROOT, "..", "android", "app", "build.gradle.kts"), "utf8");
   const appId = /applicationId\s*=\s*"([^"]+)"/.exec(gradle)[1];

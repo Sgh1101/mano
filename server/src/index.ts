@@ -119,22 +119,27 @@ async function remoteApkAvailable(link: string): Promise<boolean> {
   return ok;
 }
 
+/** An APK the deploy workflow put into server/public, or null. */
+async function bundledApk(env: Env, req: Request, url: URL, name: string): Promise<Response | null> {
+  const head = req.method === "HEAD";
+  const file = await env.ASSETS.fetch(new Request(new URL("/" + name, url), { method: head ? "HEAD" : "GET" }));
+  if (!file.ok) return null;
+  const out = new Response(head ? null : file.body, file);
+  out.headers.set("Content-Type", APK_TYPE);
+  out.headers.set("Content-Disposition", `attachment; filename="${name}"`);
+  out.headers.set("Cache-Control", "no-cache");
+  out.headers.set("X-Content-Type-Options", "nosniff");
+  return out;
+}
+
 /**
  * The Android app, at one stable address for the pairing page and anyone sharing a link:
  * the APK bundled with this deployment (server/public/mano.apk, put there by the deploy workflow),
  * else the configured APK_URL if it answers, else the download page with a 404 that says the file is not ready.
  */
 async function apkDownload(env: Env, req: Request, url: URL): Promise<Response> {
-  const head = req.method === "HEAD";
-  const bundled = await env.ASSETS.fetch(new Request(new URL("/mano.apk", url), { method: head ? "HEAD" : "GET" }));
-  if (bundled.ok) {
-    const out = new Response(head ? null : bundled.body, bundled);
-    out.headers.set("Content-Type", APK_TYPE);
-    out.headers.set("Content-Disposition", 'attachment; filename="mano.apk"');
-    out.headers.set("Cache-Control", "no-cache");
-    out.headers.set("X-Content-Type-Options", "nosniff");
-    return out;
-  }
+  const bundled = await bundledApk(env, req, url, "mano.apk");
+  if (bundled) return bundled;
   const remote = (env.APK_URL ?? "").trim();
   let remoteOrigin = "";
   try {
@@ -173,6 +178,12 @@ export default {
       });
     }
     if (p === "/mano.apk") return apkDownload(env, req, url);
+    if (p === "/mano-unlock.apk") {
+      const file = await bundledApk(env, req, url, "mano-unlock.apk");
+      if (file) return file;
+      const page = await asset(env, req, "/unlock"); // says the file is not ready
+      return new Response(page.body, { status: 404, headers: page.headers });
+    }
     if (p === "/download") return asset(env, req, "/download");
     if (p === "/login" && req.method !== "GET" && req.method !== "HEAD") return loginOrSignup(req, env, "/login");
     if (p === "/signup") return loginOrSignup(req, env, "/signup");

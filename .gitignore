@@ -28,4 +28,4 @@ tools/.cache/
 android/e2e/out/
 
 # The APK the deploy workflow bundles into the server (never committed)
-server/public/mano.apk
+server/public/mano*.apk

@@ -74,8 +74,11 @@ jobs:
           export SONBAL_VERSION_NAME="0.2.0-$(git rev-parse --short HEAD)"
           ./gradlew --no-daemon :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk ../server/public/mano.apk
-          ls -l ../server/public/mano.apk
-          sha256sum ../server/public/mano.apk
+          # The separate build that may type its own lock-screen PIN; /unlock shows its warning first.
+          # Never upload this one to Google Play.
+          MANO_OWNER_UNLOCK=1 ./gradlew --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../server/public/mano-unlock.apk
+          sha256sum ../server/public/mano*.apk
 
       - name: Test the server
         working-directory: server

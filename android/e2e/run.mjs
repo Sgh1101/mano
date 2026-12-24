@@ -432,6 +432,10 @@ async function lockScreenCheck() {
     const sw = label && els.filter((e) => e.k === "sw").sort((a, b) => Math.abs(a.y - label.y) - Math.abs(b.y - label.y))[0];
     assert.ok(sw, "unlock switch");
     await control("tap", { element: sw.i });
+    await sleep(600);
+    const agree = elsOf(await control("screen", { screenshot: false })).find((e) => /이해했어요, 켜기/.test(e.t || ""));
+    assert.ok(agree, "turning it on shows the warning first");
+    await control("tap", { element: agree.i });
     await sleep(400);
     await adb("shell", "input", "keyevent", "KEYCODE_HOME");
   }

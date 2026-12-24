@@ -195,16 +195,37 @@ class MainActivity : Activity() {
         box.addView(muted("주소와 토큰은 이 공기계의 열쇠예요. 새어 나갔다면 관리 페이지 → 연결 → 주소·토큰 새로 만들기.").apply { setPadding(0, dp(10), 0, 0) })
     }
 
+    /** Nothing is unlocked until the owner accepts this; dismissing it leaves the switch off. */
+    private fun confirmUnlock() {
+        AlertDialog.Builder(this)
+            .setTitle("잠금 자동 해제를 켤까요?")
+            .setMessage(
+                "• AI 주소나 토큰이 새면 남이 이 폰의 잠금을 풀고 화면을 볼 수 있어요.\n\n" +
+                    "• 은행·인증 앱과 개인 사진이 없는 전용 공기계에서만 켜세요.\n\n" +
+                    "• 결제·본인인증은 여전히 내 승인이 있어야 진행돼요.\n\n" +
+                    "언제든 이 스위치로 끄거나 PIN을 지울 수 있어요.",
+            )
+            .setPositiveButton("이해했어요, 켜기") { _, _ ->
+                settings.allowAiUnlock = true
+                ActivityLog.add(this, "주인", "위험 안내에 동의하고 잠금 화면 자동 해제 켬")
+            }
+            .setNegativeButton("취소", null)
+            .setOnDismissListener { renderOwnerUnlock() }
+            .show()
+    }
+
     private fun renderOwnerUnlock() {
         val box = ownerUnlockBox ?: return
         box.removeAllViews()
-        box.addView(title("잠금 화면 자동 해제", "내 버전 전용"))
+        box.addView(title("잠금 화면 자동 해제", "이 버전에만 있어요"))
         box.addView(muted("AI 명령이 오면 이 폰이 저장된 PIN으로 직접 잠금을 풀어요. PIN은 이 폰 안에만 암호화돼 저장되고 서버·AI는 절대 못 봐요. AI 명령이 5분 없으면 다시 잠가요. 2번 연속 실패하면 스스로 꺼져요."))
         box.addView(text("⚠ 주소·토큰이 새어 나가면 남이 잠금까지 풀 수 있어요. 숫자 PIN 잠금만 지원해요.", 13f, Palette.amber).apply { setPadding(0, dp(8), 0, 0) })
         if (settings.hasUnlockPin) {
             box.addView(switchRow("AI 명령 때 잠금 해제 허용", if (settings.unlockFailures > 0) "최근 실패 ${settings.unlockFailures}회" else "PIN 저장됨", settings.allowAiUnlock) { on ->
-                settings.allowAiUnlock = on
-                ActivityLog.add(this, "주인", if (on) "잠금 화면 자동 해제 켬" else "잠금 화면 자동 해제 끔")
+                if (on) confirmUnlock() else {
+                    settings.allowAiUnlock = false
+                    ActivityLog.add(this, "주인", "잠금 화면 자동 해제 끔")
+                }
             })
             box.addView(button("PIN 지우기") {
                 settings.clearUnlockPin()

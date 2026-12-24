@@ -661,3 +661,5 @@ main.welcome .disclosure-body { color: var(--ink-2); font-size: .95rem; }
   main.welcome { max-width: 860px; }
   .w-hero { grid-template-columns: 1.25fr 1fr; align-items: center; padding-top: 3.5rem; gap: 3rem; }
 }
+.warn-list { margin: .5rem 0 0; padding-left: 1.1rem; }
+.warn-list li { margin: .35rem 0; }
