@@ -4,6 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
+  // Deploying keeps variables that were set in the Cloudflare dashboard.
+  "keep_vars": true,
   // Static UI (console, pairing page, service worker). The Worker runs first so
   // that API routes reach the Durable Object; everything else falls through to assets.
   "assets": {
@@ -27,8 +29,8 @@
     // Where the pairing page sends people to download the Android app.
     "APK_URL": "https://github.com/Sgh1101/sonbal/releases/latest/download/mano.apk",
     // Extra browser origins allowed to call /mcp and /api/v1 (comma separated, "*" for any).
-    "ALLOWED_ORIGINS": "",
-    "OPERATOR_NAME": "마노 운영자",
-    "CONTACT_EMAIL": ""
+    "ALLOWED_ORIGINS": ""
+    // OPERATOR_NAME and CONTACT_EMAIL (shown on the privacy policy and terms) are personal details:
+    // set them in the Cloudflare dashboard (Settings → Variables), not in this file.
   }
 }

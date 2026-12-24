@@ -6,6 +6,7 @@
 - 👤 **정책 위험 확인**: `accessibility-declaration.md` 맨 위를 읽고 제출 여부를 정하세요. 반려 가능성이 높아요.
 - 👤 **운영자 이름·연락 이메일**: Play는 개발자 연락처와 개인정보처리방침의 연락처를 요구해요. 정해 주시면 서버의
   `OPERATOR_NAME`, `CONTACT_EMAIL` 값으로 넣어 개인정보처리방침·약관에 자동 표시돼요.
+  **저장소 파일에는 적지 말고** Cloudflare → Workers & Pages → `mano` → Settings → Variables에 넣으세요 (배포해도 유지돼요).
 
 ## 1. 앱 (✅ 준비 끝)
 - ✅ 패키지 이름 `io.github.sgh1101.mano` (출시 후엔 못 바꿈)
