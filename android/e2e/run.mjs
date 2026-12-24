@@ -319,6 +319,21 @@ async function scenario() {
   r = await tool("wait_for_owner", { request_id: denyId, timeout_seconds: 5 });
   assert.match(r.text, /status: denied/);
 
+  // An approval covers the screen the owner saw: if the AI acts in between, it is cancelled.
+  r = await tool("phone_screen", { screenshot: false });
+  i = elementIndex(r.text, /^button "12,900원 결제하기"/);
+  r = await tool("phone_tap", { element: i });
+  const staleId = /request_id: ([a-z0-9]+)/.exec(r.text)[1];
+  r = await tool("phone_screen", { screenshot: false });
+  i = elementIndex(r.text, /^button "장바구니 담기"/);
+  r = await tool("phone_tap", { element: i });
+  assert.ok(!r.isError, "cart tap while an approval waits");
+  await owner(`requests/${staleId}`, { decision: "approve" });
+  r = await tool("wait_for_owner", { request_id: staleId, timeout_seconds: 20 });
+  assert.match(r.text, /status: failed/);
+  r = await tool("phone_screen", { screenshot: false });
+  assert.match(r.text, /마지막으로 누른 버튼: 장바구니 담기/);
+
   // Typing into a normal field.
   r = await tool("phone_screen", { screenshot: false });
   i = elementIndex(r.text, /^input .*hint="검색어 입력"/);

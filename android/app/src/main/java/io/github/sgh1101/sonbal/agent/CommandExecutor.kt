@@ -29,6 +29,7 @@ import io.github.sgh1101.sonbal.policy.ScreenContext
 import io.github.sgh1101.sonbal.policy.Target
 import io.github.sgh1101.sonbal.policy.Text
 import io.github.sgh1101.sonbal.policy.Verdict
+import io.github.sgh1101.sonbal.policy.isTapLikeSwipe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -44,6 +45,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.hypot
 
 /**
@@ -63,6 +65,8 @@ class CommandExecutor(private val service: AgentService) {
     /** The latest element list each side (AI / owner console) was shown; element numbers refer to it. */
     private val snapshots = ConcurrentHashMap<String, ScreenSnapshot>()
     private val pending = ConcurrentHashMap<String, Pending>()
+    /** AI actions that ran so far. A parked action is dropped if this moved on after the owner was asked. */
+    private val agentActs = AtomicInteger()
     private val random = SecureRandom()
     private val clock = SimpleDateFormat("HH:mm", Locale.KOREA)
 
@@ -78,6 +82,7 @@ class CommandExecutor(private val service: AgentService) {
         val point: PointF?,
         val pkg: String,
         val title: String,
+        val actsBefore: Int,
         val createdAt: Long = System.currentTimeMillis(),
     )
 
@@ -316,7 +321,10 @@ class CommandExecutor(private val service: AgentService) {
         val y2 = vp.toRealY(args.optDouble("y2"))
         val el = fresh.elementAt(x1, y1)
         if (origin == AGENT) {
-            gate(SafetyPolicy(settings.policyConfig()).evaluate(Action.Swipe(el?.let(::targetOf)), contextOf(fresh)),
+            val slop = SWIPE_SLOP_DP * service.resources.displayMetrics.density
+            val b = el?.takeIf { it.isClickable || it.isLongClickable }?.bounds
+            val tapLike = isTapLikeSwipe(x1, y1, x2, y2, slop, b?.left, b?.top ?: 0, b?.right ?: 0, b?.bottom ?: 0)
+            gate(SafetyPolicy(settings.policyConfig()).evaluate(Action.Swipe(el?.let(::targetOf), tapLike), contextOf(fresh)),
                 "swipe", args, fresh, el, PointF(x1, y1), "${appOf(fresh)}화면 밀기${el?.let { " (‘${it.shownLabel}’)" }.orEmpty()}")?.let { return it }
         }
         val done = gestures.swipe(x1, y1, x2, y2, args.optLong("duration", 350))
@@ -343,6 +351,7 @@ class CommandExecutor(private val service: AgentService) {
                 resolveHandler(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
             } else null
             val since = System.currentTimeMillis()
+            if (origin == AGENT) agentActs.incrementAndGet()
             val done = service.performGlobalAction(global)
             record(origin, "키 $key", done)
             if (!done) return fail("FAILED", "The $key key did not work.")
@@ -410,7 +419,10 @@ class CommandExecutor(private val service: AgentService) {
     private suspend fun gate(
         verdict: Verdict, action: String, args: JSONObject, snap: ScreenSnapshot, el: UiElement?, point: PointF?, title: String,
     ): JSONObject? = when (verdict) {
-        Verdict.Allow -> null
+        Verdict.Allow -> {
+            agentActs.incrementAndGet() // the caller runs it now
+            null
+        }
         is Verdict.Blocked -> {
             record(AGENT, "차단 · $title", false, verdict.reason)
             fail("BLOCKED", verdict.reason)
@@ -421,7 +433,7 @@ class CommandExecutor(private val service: AgentService) {
             pending[id] = Pending(
                 id = id, action = action, args = args,
                 target = el?.let { Fingerprint(it.pkg.ifEmpty { snap.pkg }, it.kind, it.label, it.hint, it.viewId, it.centerX, it.centerY) },
-                point = point, pkg = snap.pkg, title = title,
+                point = point, pkg = snap.pkg, title = title, actsBefore = agentActs.get(),
             )
             snapshots[AGENT] = snap
             val highlight = el?.bounds ?: point?.let { Rect(it.x.toInt() - 48, it.y.toInt() - 48, it.x.toInt() + 48, it.y.toInt() + 48) }
@@ -437,6 +449,12 @@ class CommandExecutor(private val service: AgentService) {
     }
 
     private suspend fun runApproved(p: Pending): Pair<Boolean, String> {
+        // The owner approved what the screenshot showed. If the AI kept working meanwhile (quantity, address,
+        // recipient…), the same button may now mean something else. Opening an app or link does not depend on it.
+        if (p.action != "open" && agentActs.get() != p.actsBefore) {
+            return false to "The AI did something else on the phone after asking, so the approved action was cancelled. " +
+                "Nothing was done; ask again from the current screen."
+        }
         waker.ensureAwake()?.let { return false to it.second }
         val snap = capture(null)
         val sameApp = p.pkg.isEmpty() || snap.pkg == p.pkg
@@ -475,6 +493,12 @@ class CommandExecutor(private val service: AgentService) {
                 if (!sameApp) return false to "Another app is on screen now. Nothing was done."
                 val vp = snap.viewport
                 val a = p.args
+                if (p.target != null) {
+                    val el = findAgain(snap, p.target)
+                    if (el == null || !el.bounds.contains(vp.toRealX(a.optDouble("x1")).toInt(), vp.toRealY(a.optDouble("y1")).toInt())) {
+                        return false to "‘${Text.clip(p.target.label, 40)}’ is no longer in the same place. Nothing was done."
+                    }
+                }
                 val done = gestures.swipe(
                     vp.toRealX(a.optDouble("x1")), vp.toRealY(a.optDouble("y1")),
                     vp.toRealX(a.optDouble("x2")), vp.toRealY(a.optDouble("y2")), a.optLong("duration", 350),
@@ -721,6 +745,8 @@ class CommandExecutor(private val service: AgentService) {
     companion object {
         const val AGENT = "agent"
         const val OWNER = "owner"
+        /** Moving less than this still clicks (Android's touch slop is 8dp; this leaves a margin). */
+        private const val SWIPE_SLOP_DP = 24f
         private const val PENDING_TTL_MS = 6 * 60 * 1000L
         /** How long a tap or key may take before the screen starts to change (slow phones, page loads). */
         private const val TAP_REACT_MS = 900L

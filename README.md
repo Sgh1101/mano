@@ -150,7 +150,7 @@ docs/      보안, AI 연결, 프로토콜
 
 ```sh
 # 서버
-cd server && npm ci && npm run typecheck && npm test   # wrangler dev + 가짜 폰으로 15개 시나리오
+cd server && npm ci && npm run typecheck && npm test   # wrangler dev + 가짜 폰으로 21개 시나리오
 
 # 앱 (JDK 17, Android SDK)
 cd android && ./gradlew :app:testDebugUnitTest :app:assembleRelease

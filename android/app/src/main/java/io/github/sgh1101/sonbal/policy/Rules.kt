@@ -15,8 +15,28 @@ internal object Rules {
         "구매확정", "구매 완료", "구매 확정하기", "송금하기", "송금", "이체하기", "이체", "충전하기", "매수", "매도",
         "대출신청", "대출 받기", "구독하기", "구독 시작", "정기결제", "멤버십 가입", "유료 가입", "가입하고 결제",
         "후원하기", "선물하기", "기부하기", "결제 및 주문", "예약 결제", "결제하고 예약",
+        "무료체험 시작", "무료체험하기", // trials start a paid subscription
         "pay now", "place order", "place your order", "buy now", "complete purchase", "complete order", "confirm payment",
         "confirm purchase", "confirm order", "send money", "start subscription", "start membership", "checkout and pay",
+        "start free trial", "start trial", "start your free trial",
+    )
+
+    /**
+     * Pressing enter while one of these buttons is on screen may submit the order form. Kept to labels that
+     * only a checkout shows, so that searching in a shop does not ask the owner every time.
+     */
+    val PAYMENT_SUBMIT = KeywordSet.of(
+        "결제하기", "송금하기", "이체하기", "place order", "place your order", "pay now", "confirm payment", "complete purchase",
+    )
+
+    /** App stores, whose purchase sheets use bare labels: "구매", "구독", "원탭 구매", "₩5,500". */
+    val STORE_PACKAGES = setOf(
+        "com.android.vending", "com.sec.android.app.samsungapps", "com.skt.skaf.A000Z00040", "com.skt.skaf.OA00018282",
+    )
+
+    /** Compared with the compacted label. */
+    val STORE_PURCHASE = Regex(
+        "(?:(?:원|1)-?(?:탭|클릭))?(?:구매|구독)(?:하기)?|(?:1-?(?:tap|click))?(?:buy|subscribe)|[₩￦]\\d[\\d,]*|\\d[\\d,]*원",
     )
 
     /** Words that make a "...결제" label about settings or history, not a payment. */
