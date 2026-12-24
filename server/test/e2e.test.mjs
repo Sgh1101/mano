@@ -233,8 +233,8 @@ after(async () => {
 
 test("static pages and security headers", async () => {
   let r = await fetch(`${BASE}/`, { redirect: "manual" });
-  assert.equal(r.status, 302);
-  assert.match(r.headers.get("location"), /\/app$/);
+  assert.equal(r.status, 200, "a first visitor sees the introduction");
+  assert.match(await r.text(), /무료로 시작하기/);
   r = await fetch(`${BASE}/app`);
   assert.equal(r.status, 200);
   assert.match(await r.text(), /마노/);
@@ -304,6 +304,10 @@ test("sign-up, login, CSRF and session", async () => {
   const setCookie = r.headers.get("set-cookie");
   assert.match(setCookie, /HttpOnly/);
   cookie = setCookie.split(";")[0];
+
+  r = await fetch(`${BASE}/`, { headers: { Cookie: cookie }, redirect: "manual" });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get("location"), "/app", "signed in: straight to the console");
 
   const s = await owner("state");
   assert.equal(s.status, 200);

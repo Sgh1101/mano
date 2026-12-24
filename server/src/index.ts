@@ -154,7 +154,12 @@ export default {
     const url = new URL(req.url);
     const p = url.pathname;
 
-    if (p === "/") return Response.redirect(new URL("/app", url).toString(), 302);
+    // Someone signed in goes straight to the console; a first visitor sees what Mano is.
+    if (p === "/") {
+      return u.acctOf(u.parseCookies(req)[SESSION_COOKIE])
+        ? new Response(null, { status: 302, headers: { Location: "/app", "Cache-Control": "no-store" } })
+        : asset(env, req, "/welcome");
+    }
     if (p === "/api/info") {
       return u.json({
         name: "mano",

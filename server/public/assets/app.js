@@ -947,8 +947,12 @@
         el(
           "figure",
           { class: "evidence" },
-          el("img", { class: "shot", src: "/owner/api/requests/" + r.id + "/shot", alt: "요청 당시 공기계 화면", loading: "lazy" }),
-          el("figcaption", { text: "빨간 상자가 AI가 누르려는 곳이에요" }),
+          el(
+            "button",
+            { type: "button", class: "shot-btn", "aria-label": "공기계 화면 크게 보기", onclick: () => showShot(r.id) },
+            el("img", { class: "shot", src: "/owner/api/requests/" + r.id + "/shot", alt: "요청 당시 공기계 화면" }),
+          ),
+          el("figcaption", { text: "빨간 상자가 AI가 누르려는 곳 · 누르면 크게" }),
         ),
       );
     } else if (r.hasShot) {
@@ -992,6 +996,17 @@
       );
     }
     return card;
+  }
+
+  /** The evidence at full size; a tap anywhere (or Esc) closes it. */
+  function showShot(id) {
+    const src = "/owner/api/requests/" + id + "/shot";
+    const dlg = el("dialog", { class: "shot-view", "aria-label": "공기계 화면" }, el("img", { src, alt: "요청 당시 공기계 화면" }));
+    if (typeof dlg.showModal !== "function") return void window.open(src, "_blank");
+    dlg.addEventListener("click", () => dlg.close());
+    dlg.addEventListener("close", () => dlg.remove());
+    document.body.append(dlg);
+    dlg.showModal();
   }
 
   async function decide(id, decision, answer, quiet, buttons) {
