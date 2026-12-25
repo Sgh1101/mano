@@ -37,7 +37,7 @@ Claude, ChatGPT, 그록, 피클 같은 AI에게 "쿠팡에서 물티슈 제일 �
 · 각 앱(쿠팡, 배민 등)의 이용약관은 사용자가 지켜야 해요.
 
 개인정보처리방침: https://mano.slgdj1228.workers.dev/privacy
-오픈소스(MIT): https://github.com/Sgh1101/sonbal
+오픈소스(MIT): https://github.com/Sgh1101/mano
 
 ## 앱 카테고리
 도구 (Tools)

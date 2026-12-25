@@ -20,4 +20,4 @@ Setup takes five minutes with phones only: sign up on the Mano console, install 
 Important: Mano uses the Android AccessibilityService API. It is not an accessibility tool for people with disabilities; it uses the API so that the AI assistant you connect can operate your own spare phone. Screen content is read only when you or your assistant ask for it and is sent through your Mano account's server only to the assistant you connected.
 
 Privacy policy: https://mano.slgdj1228.workers.dev/privacy
-Open source (MIT): https://github.com/Sgh1101/sonbal
+Open source (MIT): https://github.com/Sgh1101/mano

@@ -65,7 +65,7 @@ AI가 쓸 수 있는 도구 (MCP tools / REST):
 
 ### 1. 내 서버 만들기 — 무료 클라우드 1클릭
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Sgh1101/sonbal/tree/main/server)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Sgh1101/mano/tree/main/server)
 
 1. 버튼을 누르고 Cloudflare에 가입·로그인해요 (무료, 카드 등록 없음).
 2. `SIGNUP_CODE`(가입 코드)는 선택이에요. 정하면 그 코드를 아는 사람만 가입할 수 있고, 비우면 누구나 가입해요.
@@ -77,7 +77,7 @@ AI가 쓸 수 있는 도구 (MCP tools / REST):
 <summary>버튼 대신 터미널로 배포하기</summary>
 
 ```sh
-git clone https://github.com/Sgh1101/sonbal && cd sonbal/server
+git clone https://github.com/Sgh1101/mano && cd mano/server
 npm ci
 npx wrangler login
 npx wrangler deploy
@@ -164,7 +164,7 @@ GitHub Actions가 서버·앱 코드가 바뀔 때마다 서버 테스트, APK �
 일시정지 → 마노 자신 조작 차단까지 확인해요.
 **서버 배포 (APK 포함)**: Actions → **deploy** → Run workflow. 앱을 빌드해 서버의 `/mano.apk`에 같이 싣고, 서버 테스트를 돌린 뒤
 Cloudflare에 배포해요. 저장소 시크릿 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`가 필요해요 (`store/RELEASE-CHECKLIST.md` 7번).
-저장소가 비공개라 GitHub 릴리스 주소로는 다른 사람이 APK를 받을 수 없어서, 이 방법으로 서버가 직접 나눠 줘요.
+서버가 앱 파일을 직접 나눠 주니, 받는 사람은 GitHub을 몰라도 돼요.
 
 `v*` 태그를 푸시하면 릴리스에 `mano.apk`(직접 설치용)와 `mano.aab`(플레이 스토어용)가 올라가요. 업데이트가 덮어 설치되려면 같은 서명 키가 필요하니,
 저장소 시크릿 `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`를 설정하세요

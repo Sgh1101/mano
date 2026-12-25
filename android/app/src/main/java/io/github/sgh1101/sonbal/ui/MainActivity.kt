@@ -433,7 +433,7 @@ class MainActivity : Activity() {
             addView(button("기록 지우기") { ActivityLog.clear(this@MainActivity) })
         })
 
-        content.addView(muted("마노 ${BuildConfig.VERSION_NAME} · 오픈소스 (MIT) · github.com/Sgh1101/sonbal").apply {
+        content.addView(muted("마노 ${BuildConfig.VERSION_NAME} · 오픈소스 (MIT) · github.com/Sgh1101/mano").apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(24))
         })

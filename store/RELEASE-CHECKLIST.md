@@ -48,7 +48,7 @@
 - 서버 업데이트는 앱 심사와 무관하게 바로 배포돼요.
 
 ## 7. 앱 파일(APK)을 서버에서 바로 받게 하기 (👤 처음 한 번)
-저장소가 비공개라 GitHub 릴리스의 APK는 다른 사람이 받을 수 없어요. 스토어 출시 전까지는 서버가 APK를 직접 나눠 주게 해요.
+스토어 출시 전까지는 서버가 APK를 직접 나눠 주게 해요.
 1. Cloudflare → 오른쪽 위 프로필 → **My Profile → API Tokens → Create Token** → 템플릿 **Edit Cloudflare Workers** → 만들기 → 토큰 복사
 2. Cloudflare → **Workers & Pages** 화면 오른쪽의 **Account ID** 복사
 3. GitHub 저장소 → Settings → Secrets and variables → Actions → **New repository secret**

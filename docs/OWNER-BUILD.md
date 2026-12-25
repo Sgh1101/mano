@@ -33,15 +33,15 @@ Google Play 정책상 접근성 서비스가 기기의 보안 잠금(PIN)을 대
 ### 가장 쉬운 방법. `https://<내서버>/unlock` 에서 받기
 
 ### 방법 A. GitHub Actions에서 클릭으로 빌드 (추천)
-1. GitHub 저장소(`Sgh1101/sonbal`) → **Actions** 탭 → **android** 워크플로 선택
+1. GitHub 저장소(`Sgh1101/mano`) → **Actions** 탭 → **android** 워크플로 선택
 2. 오른쪽 **Run workflow** 클릭
 3. **`owner_unlock`** 체크박스를 **켜고(true)** 실행
 4. 완료되면 하단 Artifacts의 **`mano-owner-unlock`** 다운로드 → 압축 해제 후 `mano.apk` 사용
 
 ### 방법 B. 로컬 PC에서 직접 빌드 (JDK 17 + Android SDK 필요)
 ```sh
-git clone https://github.com/Sgh1101/sonbal
-cd sonbal/android
+git clone https://github.com/Sgh1101/mano
+cd mano/android
 MANO_OWNER_UNLOCK=1 ./gradlew :app:assembleRelease
 ```
 생성 위치: `android/app/build/outputs/apk/release/app-release.apk`
